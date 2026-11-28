@@ -1,67 +1,83 @@
-# skl [ls|add|rm|<skillshare args…>] — skillshare shortcuts, like m for mise
-#   skl ls [regex…]        skills Claude loads, grouped by owner, costliest first: tokens every turn (name +
-#                          description, with a bar), tokens on use (body); warns when one skill or all descriptions
-#                          together cost too much
+# skl [ls|add|rm|up|new|<skillshare args…>] — skillshare shortcuts, like m for mise
+#   skl ls [regex…]        every skill your agents load, grouped by owner, costliest first: tokens every turn (name +
+#                          description, with a bar), tokens on use (body), which clients see it, and the owner;
+#                          warns when one skill or Claude's total costs too much
 #   skl add <source> […]   skillshare install (audited) + sync, then shows what the new skill costs
 #   skl rm <skill>…        uninstall + sync, then shows the tokens freed
-#   skl …                  anything else passes straight to skillshare (skl update --all, skl audit, skl doctor…)
-# add/rm keep chezmoi in step: upstream skills live there only as the install record (.metadata.json, a create_ seed,
-# so it is copied in, not re-added); a skill added from a local folder is yours, so chezmoi tracks the folder itself.
+#   skl up [skill…]        pull upstream updates (all by default, audited) + sync
+#   skl new <name> […]     a new skill of your own from a template, tracked by chezmoi
+#   skl …                  anything else passes straight to skillshare (skl search, skl check, skl doctor…)
+# add/rm/up/new keep chezmoi in step: upstream skills live there only as the install record (.metadata.json, a create_
+# seed, so it is copied in, not re-added); a skill of your own (skl new, or skl add <folder>) is tracked as a folder.
 local root=~/.config/skillshare/skills
 local meta=$root/.metadata.json
-local warn_desc=200 warn_body=5000 warn_total=4000  # tokens: one description, one body, all descriptions together
+local warn_desc=200 warn_body=5000 warn_total=4000  # tokens: one description, one body, Claude's descriptions together
 local cmd=${1:-}; (( $# )) && shift
 case $cmd in
   ls)
-    # synced__<uuid>_<uuid>__name are claude.ai account skills; .trash__ ones Claude does not load
-    local js=$(skillshare analyze claude --json --no-tui 2>/dev/null) s md fm extra=()
-    local known=(${(f)"$(jq -r '.targets[] | select(.name == "claude") | .skills[].name' <<<$js)"})
+    # Claude Code reads ~/.claude/skills (and synced/, its claude.ai account skills). Codex, Pi, OpenCode, Kilo,
+    # Copilot, Cursor, Crush and Grok read ~/.agents/skills; Cursor, OpenCode and Crush read ~/.claude/skills too.
+    local cj=$(skillshare analyze claude --json --no-tui 2>/dev/null) uj=$(skillshare analyze universal --json --no-tui 2>/dev/null)
+    local cl=(~/.claude/skills/*(N-/:t)) ag=(~/.agents/skills/*(N-/:t)) dir s md fm extra=()
+    local known=(${(f)"$(jq -r '.targets[].skills[].name' <<<"$cj$uj")"})
     # analyze skips links into folders outside skillshare (a tool's own install): estimate those from SKILL.md,
     # frontmatter = every turn
-    for s in ~/.claude/skills/*(N-/:t); do
-      [[ $s == synced ]] || (( ${known[(Ie)$s]} )) || [[ ! -f ~/.claude/skills/$s/SKILL.md ]] && continue
-      md=$(<~/.claude/skills/$s/SKILL.md); fm=${${md#---$'\n'}%%$'\n'---*}
-      extra+=("{\"name\":\"$s\",\"description_tokens\":$(( ${#fm} / 4 )),\"body_tokens\":$(( (${#md} - ${#fm}) / 4 )),\"local\":true}")
+    for dir in ~/.claude/skills ~/.agents/skills; do
+      for s in $dir/*(N-/:t); do
+        [[ $s == synced ]] || (( ${known[(Ie)$s]} )) || [[ ! -f $dir/$s/SKILL.md ]] && continue
+        known+=$s; md=$(<$dir/$s/SKILL.md); fm=${${md#---$'\n'}%%$'\n'---*}
+        extra+=("{\"name\":\"$s\",\"description_tokens\":$(( ${#fm} / 4 )),\"body_tokens\":$(( (${#md} - ${#fm}) / 4 )),\"local\":true}")
+      done
     done
     # jq lays the lines out (padding, bars, k units); zsh below only colours them.
-    #   H total over_total | G group subtotal | R name tokens bar on_use heavy_desc heavy_body owner
-    local out=(${(f)"$(jq -r --slurpfile m $meta --argjson x "[${(j:,:)extra}]" --arg q "${(j:|:)@}" \
-        --argjson wd $warn_desc --argjson wb $warn_body --argjson wt $warn_total '
+    #   H count claude over limit others all | G group subtotal hint | R name tokens bar on_use heavy heavy clients owner
+    local out=(${(f)"$(jq -nr --argjson c "$cj" --argjson u "$uj" --slurpfile m $meta --argjson x "[${(j:,:)extra}]" \
+        --argjson cl "$(jq -nc '$ARGS.positional' --args $cl)" --argjson ag "$(jq -nc '$ARGS.positional' --args $ag)" \
+        --arg q "${(j:|:)@}" --argjson wd $warn_desc --argjson wb $warn_body --argjson wt $warn_total '
       def k: if . >= 10000 then "\(. / 1000 | round)k" elif . >= 1000 then (. / 100 | round) as $d | "\($d / 10 | floor).\($d % 10)k" else "\(.)" end;
       def lpad($w): ((" " * ($w - length)) // "") + .;
       def rpad($w): . + ((" " * ($w - length)) // "");
       def bar: (. / 30) as $b | ($b | floor) as $f | (("█" * $f) // "") + (["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"][($b - $f) * 8 | floor]);
-      ([.targets[] | select(.name == "claude") | .skills[] | select(.name | startswith(".trash__") | not)] + $x) as $all
-      | ($all | map(.description_tokens) | add) as $turn
+      def where: if (.name | startswith("synced__")) then "Claude"
+                 else (.name as $n | ($cl | index($n)) != null) as $c | (.name as $n | ($ag | index($n)) != null) as $a
+                 | if $c and $a then "all" elif $c then "~/.claude" elif $a then "~/.agents" else "?" end end;
+      ([$c.targets[].skills[] | select(.name | startswith(".trash__") | not)] + $x + [$u.targets[].skills[]]
+        | unique_by(.name) | map(. + {where: where})) as $all
+      | ($all | map(select(.where | IN("all", "Claude", "~/.claude")) | .description_tokens) | add // 0) as $claude
+      | ($all | map(select(.where | IN("all", "~/.agents")) | .description_tokens) | add // 0) as $others
       | [$all[] | select($q == "" or (.name | test($q; "i")))
           | ($m[0].entries[.name] // null) as $e
-          | { name: (.name | sub("^synced__[^_]*_[^_]*__"; "")), d: .description_tokens, b: .body_tokens,
+          | { name: (.name | sub("^synced__[^_]*_[^_]*__"; "")), d: .description_tokens, b: .body_tokens, where,
               group: (if (.name | startswith("synced__")) then 0 elif ($e | not) and .local then 1 else 2 end),
               owner: (if (.name | startswith("synced__")) or (($e | not) and .local) then ""
                       elif ($e | not) or ($e.source | test("^[/~.]")) then "yours"
                       elif ($e.source | test("^github.com/")) then ($e.source | capture("^github.com/(?<r>[^/]+/[^/]+)").r) + (if $e.branch then "@" + $e.branch else "" end)
                       else $e.source end) }] as $rows
       | ([$rows[].name | length] + [17] | max + 2) as $w
-      | "H\t\($all | length) skills\t\($turn | k)/turn\t\(if $turn >= $wt then "1" else "0" end)\tover \($wt / 1000)k · \($all | map(.body_tokens) | add | k) if all load",
+      | "H\t\($all | length) skills\tClaude \($claude | k)/turn\t\(if $claude >= $wt then 1 else 0 end)\tover \($wt / 1000)k\tother agents \($others | k)/turn · \($all | map(.body_tokens) | add | k) if all load",
         ($rows | group_by(.group)[] | sort_by(-.d)
-          | "G\t\(["claude.ai account", "tool-installed", "yours · upstream"][.[0].group] + "   ")\t\(map(.d) | add | k)/turn\t\(if .[0].group == 0 then "off: claude.ai → Settings → Capabilities → Skills" else "" end)",
-            (.[] | "R\t\(.name | rpad($w))\t\(.d | tostring | lpad(4))\t\(.d | bar | rpad(10))\t\(.b | k | lpad(5))\t\(if .d >= $wd then 1 else 0 end)\t\(if .b >= $wb then 1 else 0 end)\t\(.owner)"))
-    ' <<<$js)"})
+          | "G\t\(["claude.ai account", "tool-installed", "yours · upstream"][.[0].group] + "   ")\t\(map(.d) | add | k)/turn\t\(if .[0].group == 0 then "off: claude.ai/customize/skills/yours" else "" end)",
+            (.[] | "R\t\(.name | rpad($w))\t\(.d | tostring | lpad(4))\t\(.d | bar | rpad(10))\t\(.b | k | lpad(5))\t\(if .d >= $wd then 1 else 0 end)\t\(if .b >= $wb then 1 else 0 end)\t\(.where | rpad(9))\t\(.owner)")),
+        ($rows | map(.where) | unique | map({all: "all = Claude Code, Codex, Pi, OpenCode, Kilo, Copilot, Cursor, Crush, Grok",
+            Claude: "Claude = Claude Code only", "~/.claude": "~/.claude = Claude Code, Cursor, OpenCode, Crush",
+            "~/.agents": "~/.agents = every agent but Claude Code", "?": "? = no client reads it"}[.]) | if length > 0 then "L\t" + join(" · ") else empty end)
+    ')"})
     (( $#out )) || { print -P '%F{red}skl ls:%f skillshare analyze gave nothing (skl doctor)' >&2; return 1 }
     local l f n=0
     for l in $out; do
       f=("${(@ps:\t:)l}")
       case $f[1] in
-        H) (( f[4] )) && f[3]="%F{yellow}$f[3] ⚠ ${f[5]%% · *}%f" || f[3]="%F{green}$f[3]%f"
-           print -P "%Bskills · claude%b   $f[2] · $f[3] %F{8}· ${f[5]#* · }%f" ;;
+        H) (( f[4] )) && f[3]="%F{yellow}$f[3] ⚠ $f[5]%f" || f[3]="%F{green}$f[3]%f"
+           print -P "%Bskills%b   $f[2] · $f[3] %F{8}· $f[6]%f" ;;
         G) print; print -P "%B%F{cyan}$f[2]%f%b%F{8}$f[3]%f   %F{8}$f[4]%f" ;;
         R) (( ++n ))
            (( f[6] )) && f[4]="%F{yellow}$f[4]%f" || f[4]="%F{cyan}$f[4]%f"
            (( f[7] )) && f[5]="%F{yellow}$f[5] ⚠%f" || f[5]="$f[5]  "
-           print -P "  $f[2]$f[3] $f[4] $f[5]  %F{8}$f[8]%f" ;;
+           print -P "  $f[2]$f[3] $f[4] $f[5]  $f[8]  %F{8}$f[9]%f" ;;
+        L) print; print -P "%F{8}clients: $f[2]%f" ;;
       esac
     done
-    (( n )) && { print; print -P "%F{8}█ ≈ 30 tokens every turn · yellow: over $warn_desc every turn · ⚠ over ${warn_body%000}k when loaded · plugin skills not counted%f" }
+    (( n )) && print -P "%F{8}█ ≈ 30 tokens every turn · yellow: over $warn_desc every turn · ⚠ over ${warn_body%000}k when loaded · plugin skills not counted%f"
     return ;;
   add)
     (( $# )) || { echo 'usage: skl add <source> [skillshare install flags…]' >&2; return 1 }
@@ -88,14 +104,23 @@ case $cmd in
     o=$(skillshare sync 2>&1) || { print -r -- $o; return 1 }
     print -P "%F{green}freed%f $freed tokens every turn  %F{8}(skl trash restore <name> within 7 days)%f"
     skl ls '^$' ;;  # the totals line only
+  up|update)
+    local o; skillshare update ${@:---all} || return
+    o=$(skillshare sync 2>&1) || { print -r -- $o; return 1 } ;;
+  new)
+    (( $# )) || { echo 'usage: skl new <name> [-P pattern]' >&2; return 1 }
+    local o; skillshare new "$@" || return
+    o=$(skillshare sync 2>&1) || { print -r -- $o; return 1 }
+    local own=($root/$1)
+    print -P "%F{green}edit%f ${own/#$HOME/~}/SKILL.md  %F{8}(then cz P to push it)%f" ;;
   *) skillshare $cmd "$@"; return ;;
 esac
-# add/rm: refresh chezmoi's seed of the install record; chezmoi add/forget auto-commits and pushes it with the skills
+# add/rm/up/new: refresh chezmoi's seed of the install record; chezmoi add/forget auto-commits and pushes it too
 local seed=$(chezmoi source-path $meta) src=$(chezmoi source-path)
 cp $meta $seed
 o=
-if [[ $cmd == add ]] && (( ${#own} )); then o=$(chezmoi add $own 2>&1)
-elif (( ${#own} )); then o=$(chezmoi forget --force $own 2>&1)
+if [[ $cmd == (add|new) ]] && (( ${#own} )); then o=$(chezmoi add $own 2>&1)
+elif [[ $cmd == (rm|remove) ]] && (( ${#own} )); then o=$(chezmoi forget --force $own 2>&1)
 elif ! chezmoi git -- diff --quiet -- ${seed#$src/} 2>/dev/null; then
   o=$(chezmoi git -- commit -q -m 'Update .config/skillshare/skills/.metadata.json' -- ${seed#$src/} 2>&1 && chezmoi git -- push -q 2>&1)
 else return 0
