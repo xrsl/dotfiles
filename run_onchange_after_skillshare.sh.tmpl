@@ -1,0 +1,12 @@
+#!/bin/sh
+# skillshare: fetch the upstream skills recorded in ~/.config/skillshare/skills/.metadata.json (their code is not kept
+# here), then link every skill into ~/.claude/skills and ~/.agents/skills, write the shared AGENTS.md into each
+# agent's instruction file and the MCP servers into each agent's config. Re-runs when any of these inputs change:
+# config.yaml {{ include "private_dot_config/skillshare/config.yaml" | sha256sum }}
+# metadata    {{ include "private_dot_config/skillshare/skills/create_dot_metadata.json" | sha256sum }}
+# AGENTS.md   {{ include "private_dot_config/skillshare/extras/personal/AGENTS.md" | sha256sum }}
+# mcp.yaml    {{ include "private_dot_config/skillshare/mcp.yaml.tmpl" | sha256sum }}
+# On a fresh machine this runs before bootstrap.sh's `mise install`, so mise exec fetches skillshare itself.
+set -eu
+mise=$(command -v mise || echo "$HOME/.local/bin/mise")
+"$mise" exec aqua:runkids/skillshare@latest -- sh -c 'skillshare install && skillshare sync --all' </dev/null
