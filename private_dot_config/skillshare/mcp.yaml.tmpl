@@ -1,0 +1,16 @@
+# MCP servers for every agent: `skillshare sync mcp` writes them into each agent's own config (targets in config.yaml).
+# A chezmoi template, so edit it with `chezmoi edit ~/.config/skillshare/mcp.yaml`, then `skillshare sync mcp`.
+# The ADO organization lives only in the local chezmoi config, never here: [data] ado_org = "<org>". Unset, ado is left out.
+servers:
+  context7:
+    url: https://mcp.context7.com/mcp
+    headers:
+      CONTEXT7_API_KEY: {fromEnv: CONTEXT7_API_KEY}  # exported by ~/.zshenv; agents started outside a shell won't see it
+{{- if hasKey . "ado_org" }}
+  ado:
+    # Default auth is an interactive Microsoft sign-in on first use. `--authentication azcli` would need a real `az` on
+    # PATH; here `az` is only a shell alias, which an agent-spawned server cannot see.
+    # -d keeps the tool list to what ~/ghub/ado/justfile uses; add pipelines, wiki, search, test-plans as needed.
+    command: npx
+    args: ["-y", "@azure-devops/mcp", {{ .ado_org | quote }}, "-d", "core", "work", "work-items", "repositories"]
+{{- end }}

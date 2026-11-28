@@ -9,7 +9,8 @@
   "file_explorer": {
     "show_hidden": true,
     "show_gitignored": true,
-    "width": "15%"
+    "width": "15%",
+    "follow_active_buffer": true
   },
   "active_keybinding_map": "vscode",
   "plugins": {
