@@ -1,6 +1,7 @@
 # skl [ls|add|rm|<skillshare args…>] — skillshare shortcuts, like m for mise
-#   skl ls [regex…]        skills Claude loads, costliest first: tokens every turn (name + description), tokens on use
-#                          (body), and owner; warns when one skill or all descriptions together cost too much
+#   skl ls [regex…]        skills Claude loads, grouped by owner, costliest first: tokens every turn (name +
+#                          description, with a bar), tokens on use (body); warns when one skill or all descriptions
+#                          together cost too much
 #   skl add <source> […]   skillshare install (audited) + sync, then shows what the new skill costs
 #   skl rm <skill>…        uninstall + sync, then shows the tokens freed
 #   skl …                  anything else passes straight to skillshare (skl update --all, skl audit, skl doctor…)
@@ -21,34 +22,45 @@ case $cmd in
       md=$(<~/.claude/skills/$s/SKILL.md); fm=${${md#---$'\n'}%%$'\n'---*}
       extra+=("{\"name\":\"$s\",\"description_tokens\":$(( ${#fm} / 4 )),\"body_tokens\":$(( (${#md} - ${#fm}) / 4 )),\"local\":true}")
     done
-    local out=(${(f)"$(jq -r --slurpfile m $meta --argjson x "[${(j:,:)extra}]" --arg q "${(j:|:)@}" '
+    # jq lays the lines out (padding, bars, k units); zsh below only colours them.
+    #   H total over_total | G group subtotal | R name tokens bar on_use heavy_desc heavy_body owner
+    local out=(${(f)"$(jq -r --slurpfile m $meta --argjson x "[${(j:,:)extra}]" --arg q "${(j:|:)@}" \
+        --argjson wd $warn_desc --argjson wb $warn_body --argjson wt $warn_total '
+      def k: if . >= 10000 then "\(. / 1000 | round)k" elif . >= 1000 then (. / 100 | round) as $d | "\($d / 10 | floor).\($d % 10)k" else "\(.)" end;
+      def lpad($w): ((" " * ($w - length)) // "") + .;
+      def rpad($w): . + ((" " * ($w - length)) // "");
+      def bar: (. / 30) as $b | ($b | floor) as $f | (("█" * $f) // "") + (["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"][($b - $f) * 8 | floor]);
       ([.targets[] | select(.name == "claude") | .skills[] | select(.name | startswith(".trash__") | not)] + $x) as $all
-      | "T\t\($all | length)\t\($all | map(.description_tokens) | add)\t\($all | map(.body_tokens) | add)\t\($all | map(select(.name | startswith("synced__")) | .description_tokens) | add // 0)",
-        ($all | map(select($q == "" or (.name | test($q; "i")))) | sort_by(-.description_tokens)[]
+      | ($all | map(.description_tokens) | add) as $turn
+      | [$all[] | select($q == "" or (.name | test($q; "i")))
           | ($m[0].entries[.name] // null) as $e
-          | [ (.name | sub("^synced__[^_]*_[^_]*__"; "")), .description_tokens, .body_tokens,
-              (if (.name | startswith("synced__")) then "claude.ai account"
-               elif $e and ($e.source | test("^github.com/")) then ($e.source | capture("^github.com/(?<r>[^/]+/[^/]+)").r) + (if $e.branch then "@" + $e.branch else "" end)
-               elif $e and ($e.source | test("^[/~.]")) then "yours"
-               elif $e then $e.source
-               elif .local then "tool-installed"
-               else "yours" end) ]
-          | "R\t" + join("\t"))' <<<$js)"})
+          | { name: (.name | sub("^synced__[^_]*_[^_]*__"; "")), d: .description_tokens, b: .body_tokens,
+              group: (if (.name | startswith("synced__")) then 0 elif ($e | not) and .local then 1 else 2 end),
+              owner: (if (.name | startswith("synced__")) or (($e | not) and .local) then ""
+                      elif ($e | not) or ($e.source | test("^[/~.]")) then "yours"
+                      elif ($e.source | test("^github.com/")) then ($e.source | capture("^github.com/(?<r>[^/]+/[^/]+)").r) + (if $e.branch then "@" + $e.branch else "" end)
+                      else $e.source end) }] as $rows
+      | ([$rows[].name | length] + [17] | max + 2) as $w
+      | "H\t\($all | length) skills\t\($turn | k)/turn\t\(if $turn >= $wt then "1" else "0" end)\tover \($wt / 1000)k · \($all | map(.body_tokens) | add | k) if all load",
+        ($rows | group_by(.group)[] | sort_by(-.d)
+          | "G\t\(["claude.ai account", "tool-installed", "yours · upstream"][.[0].group] + "   ")\t\(map(.d) | add | k)/turn\t\(if .[0].group == 0 then "off: claude.ai → Settings → Capabilities → Skills" else "" end)",
+            (.[] | "R\t\(.name | rpad($w))\t\(.d | tostring | lpad(4))\t\(.d | bar | rpad(10))\t\(.b | k | lpad(5))\t\(if .d >= $wd then 1 else 0 end)\t\(if .b >= $wb then 1 else 0 end)\t\(.owner)"))
+    ' <<<$js)"})
     (( $#out )) || { print -P '%F{red}skl ls:%f skillshare analyze gave nothing (skl doctor)' >&2; return 1 }
-    local t=("${(@ps:\t:)out[1]}") r f d b
-    print -P "%F{yellow}skl ls:%f  claude · $t[2] skills · %B$t[3]%b tokens every turn · $t[4] if every skill loads"
-    (( $#out > 1 )) && print -P "%F{8}  $(printf '%-34s %10s %8s  %s' skill 'every turn' 'on use' owner)%f"
-    for r in $out[2,-1]; do
-      f=("${(@ps:\t:)r}")
-      d=$(printf '%10d' $f[3]); (( f[3] >= warn_desc )) && d="%F{yellow}$d%f"
-      b=$(printf '%8d' $f[4]); (( f[4] >= warn_body )) && b="%F{yellow}$b%f"
-      print -P "  $(printf '%-34s' $f[2]) $d $b  %F{8}$f[5]%f"
+    local l f n=0
+    for l in $out; do
+      f=("${(@ps:\t:)l}")
+      case $f[1] in
+        H) (( f[4] )) && f[3]="%F{yellow}$f[3] ⚠ ${f[5]%% · *}%f" || f[3]="%F{green}$f[3]%f"
+           print -P "%Bskills · claude%b   $f[2] · $f[3] %F{8}· ${f[5]#* · }%f" ;;
+        G) print; print -P "%B%F{cyan}$f[2]%f%b%F{8}$f[3]%f   %F{8}$f[4]%f" ;;
+        R) (( ++n ))
+           (( f[6] )) && f[4]="%F{yellow}$f[4]%f" || f[4]="%F{cyan}$f[4]%f"
+           (( f[7] )) && f[5]="%F{yellow}$f[5] ⚠%f" || f[5]="$f[5]  "
+           print -P "  $f[2]$f[3] $f[4] $f[5]  %F{8}$f[8]%f" ;;
+      esac
     done
-    (( $#out > 1 )) && print -P "%F{8}  yellow: over $warn_desc tokens every turn, or over $warn_body when loaded. Plugin skills are not counted.%f"
-    if (( t[3] >= warn_total )); then
-      print -P "%F{yellow}⚠%f  descriptions cost %B$t[3]%b tokens on every turn (warn at $warn_total)"
-      (( t[5] )) && print -P "   $t[5] of them are claude.ai account skills: turn the unused ones off at claude.ai → Settings → Capabilities → Skills"
-    fi
+    (( n )) && { print; print -P "%F{8}█ ≈ 30 tokens every turn · yellow: over $warn_desc every turn · ⚠ over ${warn_body%000}k when loaded · plugin skills not counted%f" }
     return ;;
   add)
     (( $# )) || { echo 'usage: skl add <source> [skillshare install flags…]' >&2; return 1 }
@@ -73,8 +85,8 @@ case $cmd in
     for n; do [[ -n $(chezmoi managed $root/$n 2>/dev/null) ]] && own+=$root/$n; done
     skillshare uninstall "$@" --force || return
     o=$(skillshare sync 2>&1) || { print -r -- $o; return 1 }
-    print -P "%F{green}freed%f ~$freed tokens on every turn  %F{8}(skl trash list / skl trash restore <name> for 7 days)%f"
-    skl ls '^$' ;;  # header and warnings only
+    print -P "%F{green}freed%f $freed tokens every turn  %F{8}(skl trash restore <name> within 7 days)%f"
+    skl ls '^$' ;;  # the totals line only
   *) skillshare $cmd "$@"; return ;;
 esac
 # add/rm: refresh chezmoi's seed of the install record; chezmoi add/forget auto-commits and pushes it with the skills
