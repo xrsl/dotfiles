@@ -92,8 +92,10 @@ esac
 # add/rm: refresh chezmoi's seed of the install record; chezmoi add/forget auto-commits and pushes it with the skills
 local seed=$(chezmoi source-path $meta) src=$(chezmoi source-path)
 cp $meta $seed
-if [[ $cmd == add ]] && (( ${#own} )); then chezmoi add $own
-elif (( ${#own} )); then chezmoi forget --force $own
+o=
+if [[ $cmd == add ]] && (( ${#own} )); then o=$(chezmoi add $own 2>&1)
+elif (( ${#own} )); then o=$(chezmoi forget --force $own 2>&1)
 elif ! chezmoi git -- diff --quiet -- ${seed#$src/} 2>/dev/null; then
-  chezmoi git -- commit -q -m 'Update .config/skillshare/skills/.metadata.json' -- ${seed#$src/} && chezmoi git -- push -q
-fi
+  o=$(chezmoi git -- commit -q -m 'Update .config/skillshare/skills/.metadata.json' -- ${seed#$src/} 2>&1 && chezmoi git -- push -q 2>&1)
+else return 0
+fi && print -P "%F{8}dotfiles: pushed $(chezmoi git -- log -1 --format=%h)%f" || { print -r -- $o; return 1 }
