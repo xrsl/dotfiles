@@ -256,7 +256,7 @@ alias tt="python3 ~/.config/tokscale/cline-cli-bridge.py >/dev/null 2>&1; toksca
 alias tw="python3 ~/.config/tokscale/cline-cli-bridge.py >/dev/null 2>&1; tokscale --week"
 
 # Editors
-alias e='fresh --no-restore'  # just the named file(s): any flag skips orchestrator mode
+alias e='FRESH_TREE=1 fresh --no-restore'  # just the named file(s): any flag skips orchestrator mode; FRESH_TREE opens the explorer (fresh init.ts)
 alias v="nvim"
 
 # Git
