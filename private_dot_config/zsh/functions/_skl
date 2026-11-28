@@ -1,0 +1,14 @@
+#compdef skl
+# skl completes its own shortcuts, and installed skill names after rm; other skillshare subcommands still work when typed.
+# Registered by `compdef` in .zshrc, like _m.
+local -a sub=(
+  'ls:[regex…] → skills Claude loads, by token cost (every turn / on use), with owner'
+  'add:source [install flags…] → install (audited) + sync, shows its cost, chezmoi keeps the record'
+  'rm:skill… → uninstall + sync, shows the tokens freed'
+)
+if (( CURRENT == 2 )); then
+  _describe -t commands 'skl shortcut' sub
+elif [[ $words[2] == (rm|remove) ]]; then
+  local -a names=(${(f)"$(skillshare list --json --no-tui 2>/dev/null | jq -r '.[].name')"})
+  compadd -a names
+fi

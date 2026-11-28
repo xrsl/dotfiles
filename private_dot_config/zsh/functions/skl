@@ -1,0 +1,87 @@
+# skl [ls|add|rm|<skillshare args…>] — skillshare shortcuts, like m for mise
+#   skl ls [regex…]        skills Claude loads, costliest first: tokens every turn (name + description), tokens on use
+#                          (body), and owner; warns when one skill or all descriptions together cost too much
+#   skl add <source> […]   skillshare install (audited) + sync, then shows what the new skill costs
+#   skl rm <skill>…        uninstall + sync, then shows the tokens freed
+#   skl …                  anything else passes straight to skillshare (skl update --all, skl audit, skl doctor…)
+# add/rm keep chezmoi in step: upstream skills live there only as the install record (.metadata.json, a create_ seed,
+# so it is copied in, not re-added); a skill added from a local folder is yours, so chezmoi tracks the folder itself.
+local root=~/.config/skillshare/skills
+local meta=$root/.metadata.json
+local warn_desc=200 warn_body=5000 warn_total=4000  # tokens: one description, one body, all descriptions together
+local cmd=${1:-}; (( $# )) && shift
+case $cmd in
+  ls)
+    # synced__<uuid>_<uuid>__name are claude.ai account skills; .trash__ ones Claude does not load
+    local js=$(skillshare analyze claude --json --no-tui 2>/dev/null) s md fm extra=()
+    local known=(${(f)"$(jq -r '.targets[] | select(.name == "claude") | .skills[].name' <<<$js)"})
+    # analyze skips links into folders outside skillshare (orca's): estimate those from SKILL.md, frontmatter = every turn
+    for s in ~/.claude/skills/*(N-/:t); do
+      [[ $s == synced ]] || (( ${known[(Ie)$s]} )) || [[ ! -f ~/.claude/skills/$s/SKILL.md ]] && continue
+      md=$(<~/.claude/skills/$s/SKILL.md); fm=${${md#---$'\n'}%%$'\n'---*}
+      extra+=("{\"name\":\"$s\",\"description_tokens\":$(( ${#fm} / 4 )),\"body_tokens\":$(( (${#md} - ${#fm}) / 4 )),\"local\":true}")
+    done
+    local out=(${(f)"$(jq -r --slurpfile m $meta --argjson x "[${(j:,:)extra}]" --arg q "${(j:|:)@}" '
+      ([.targets[] | select(.name == "claude") | .skills[] | select(.name | startswith(".trash__") | not)] + $x) as $all
+      | "T\t\($all | length)\t\($all | map(.description_tokens) | add)\t\($all | map(.body_tokens) | add)\t\($all | map(select(.name | startswith("synced__")) | .description_tokens) | add // 0)",
+        ($all | map(select($q == "" or (.name | test($q; "i")))) | sort_by(-.description_tokens)[]
+          | ($m[0].entries[.name] // null) as $e
+          | [ (.name | sub("^synced__[^_]*_[^_]*__"; "")), .description_tokens, .body_tokens,
+              (if (.name | startswith("synced__")) then "claude.ai account"
+               elif $e and ($e.source | test("^github.com/")) then ($e.source | capture("^github.com/(?<r>[^/]+/[^/]+)").r) + (if $e.branch then "@" + $e.branch else "" end)
+               elif $e and ($e.source | test("^[/~.]")) then "yours"
+               elif $e then $e.source
+               elif .local then "tool-installed"
+               else "yours" end) ]
+          | "R\t" + join("\t"))' <<<$js)"})
+    (( $#out )) || { print -P '%F{red}skl ls:%f skillshare analyze gave nothing (skl doctor)' >&2; return 1 }
+    local t=("${(@ps:\t:)out[1]}") r f d b
+    print -P "%F{yellow}skl ls:%f  claude · $t[2] skills · %B$t[3]%b tokens every turn · $t[4] if every skill loads"
+    (( $#out > 1 )) && print -P "%F{8}  $(printf '%-34s %10s %8s  %s' skill 'every turn' 'on use' owner)%f"
+    for r in $out[2,-1]; do
+      f=("${(@ps:\t:)r}")
+      d=$(printf '%10d' $f[3]); (( f[3] >= warn_desc )) && d="%F{yellow}$d%f"
+      b=$(printf '%8d' $f[4]); (( f[4] >= warn_body )) && b="%F{yellow}$b%f"
+      print -P "  $(printf '%-34s' $f[2]) $d $b  %F{8}$f[5]%f"
+    done
+    (( $#out > 1 )) && print -P "%F{8}  yellow: over $warn_desc tokens every turn, or over $warn_body when loaded. Plugin skills are not counted.%f"
+    if (( t[3] >= warn_total )); then
+      print -P "%F{yellow}⚠%f  descriptions cost %B$t[3]%b tokens on every turn (warn at $warn_total)"
+      (( t[5] )) && print -P "   $t[5] of them are claude.ai account skills: turn the unused ones off at claude.ai → Settings → Capabilities → Skills"
+    fi
+    return ;;
+  add)
+    (( $# )) || { echo 'usage: skl add <source> [skillshare install flags…]' >&2; return 1 }
+    local -A was; local l dirs=($root/*(N/:t)) new=() o
+    for l in ${(f)"$(jq -r '.entries | to_entries[] | "\(.key)\t\(.value.installed_at)"' $meta)"}; do was[${l%%$'\t'*}]=${l#*$'\t'}; done
+    skillshare install "$@" || return
+    o=$(skillshare sync 2>&1) || { print -r -- $o; return 1 }
+    # new folders, plus skills re-installed in place (install --force bumps installed_at)
+    local now=($root/*(N/:t)); new=(${now:|dirs})
+    for l in ${(f)"$(jq -r '.entries | to_entries[] | "\(.key)\t\(.value.installed_at)"' $meta)"}; do
+      [[ ${was[${l%%$'\t'*}]} == ${l#*$'\t'} ]] || new+=${l%%$'\t'*}
+    done
+    # nothing changed on disk (same commit re-installed): show the skills installed from that source instead
+    (( $#new )) || new=(${(f)"$(jq -r --arg s "${${1#https://}#github.com/}" '.entries | to_entries[] | select(.value.source | contains($s)) | .key' $meta)"})
+    new=(${(u)new})
+    (( $#new )) && skl ls "^(${(j:|:)new})$"
+    [[ -e ${~1} ]] && local own=($root/${^new}) ;;  # a local folder: chezmoi keeps the skill itself
+  rm|remove)
+    (( $# )) || { echo 'usage: skl rm <skill>…' >&2; return 1 }
+    local q="^(${(j:|:)@})$" freed o n own=()
+    freed=$(skillshare analyze claude --json --no-tui 2>/dev/null | jq --arg q $q '[.targets[] | select(.name == "claude") | .skills[] | select(.name | test($q)) | .description_tokens] | add // 0')
+    for n; do [[ -n $(chezmoi managed $root/$n 2>/dev/null) ]] && own+=$root/$n; done
+    skillshare uninstall "$@" --force || return
+    o=$(skillshare sync 2>&1) || { print -r -- $o; return 1 }
+    print -P "%F{green}freed%f ~$freed tokens on every turn  %F{8}(skl trash list / skl trash restore <name> for 7 days)%f"
+    skl ls '^$' ;;  # header and warnings only
+  *) skillshare $cmd "$@"; return ;;
+esac
+# add/rm: refresh chezmoi's seed of the install record; chezmoi add/forget auto-commits and pushes it with the skills
+local seed=$(chezmoi source-path $meta) src=$(chezmoi source-path)
+cp $meta $seed
+if [[ $cmd == add ]] && (( ${#own} )); then chezmoi add $own
+elif (( ${#own} )); then chezmoi forget --force $own
+elif ! chezmoi git -- diff --quiet -- ${seed#$src/} 2>/dev/null; then
+  chezmoi git -- commit -q -m 'Update .config/skillshare/skills/.metadata.json' -- ${seed#$src/} && chezmoi git -- push -q
+fi
