@@ -27,9 +27,10 @@ The terminal font is `font-jetbrains-mono-nerd-font`; Ghostty uses
 `JetBrainsMono Nerd Font Mono`.
 
 Copy-on-select is enabled in Ghostty (`copy-on-select = true`) and in Rex. Rex
-has no config-file option for it, so `run_onchange_after_rex-copy-on-select.sh.tmpl`
+has no config-file option for it, so `run_onchange_after_rex-prefs.sh.tmpl`
 sets the macOS pref `Workspace.terminalCopyOnSelect` on `com.superlogical.rex`
-(restart Rex to apply).
+(restart Rex to apply). It also resets `Workspace.tabBarEdge` to the default:
+`top` puts the tabs in the system title bar, which is grey and hides in full screen.
 
 ## Ubuntu Tart VM
 

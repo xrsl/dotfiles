@@ -1,0 +1,8 @@
+#!/bin/sh
+# Rex (macOS GUI) client prefs, not settable in ~/.config/rex/init.lua. Restart Rex to apply.
+{{ if eq .chezmoi.os "darwin" -}}
+# Mirrors `copy-on-select = true` in ghostty.
+defaults write com.superlogical.rex Workspace.terminalCopyOnSelect -bool true
+# Default tab bar position: `top` puts tabs in the system title bar (grey, hides in full screen).
+defaults delete com.superlogical.rex Workspace.tabBarEdge 2>/dev/null || true
+{{ end -}}
