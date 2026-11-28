@@ -59,7 +59,6 @@ minikube = { version = "latest", os = ["macos"] }
 neovim = "latest"
 node = "lts"
 opencode = "latest"
-"npm:openskills" = "latest"
 pi = "latest"
 "github:backnotprop/plannotator" = { version = "latest", os = ["macos", "linux"] }
 pnpm = "latest"
