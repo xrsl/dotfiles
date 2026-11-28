@@ -16,7 +16,8 @@ case $cmd in
     # synced__<uuid>_<uuid>__name are claude.ai account skills; .trash__ ones Claude does not load
     local js=$(skillshare analyze claude --json --no-tui 2>/dev/null) s md fm extra=()
     local known=(${(f)"$(jq -r '.targets[] | select(.name == "claude") | .skills[].name' <<<$js)"})
-    # analyze skips links into folders outside skillshare (orca's): estimate those from SKILL.md, frontmatter = every turn
+    # analyze skips links into folders outside skillshare (a tool's own install): estimate those from SKILL.md,
+    # frontmatter = every turn
     for s in ~/.claude/skills/*(N-/:t); do
       [[ $s == synced ]] || (( ${known[(Ie)$s]} )) || [[ ! -f ~/.claude/skills/$s/SKILL.md ]] && continue
       md=$(<~/.claude/skills/$s/SKILL.md); fm=${${md#---$'\n'}%%$'\n'---*}
