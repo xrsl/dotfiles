@@ -252,8 +252,8 @@ alias vml="tart list --source local"  # tart VMs (macOS); vmu/vmd are functions
 alias vm="ssh vm"  # tart-ubuntu, see ~/.ssh/config
 alias kill-ssh-in='pkill -u $USER sshd'  # drop your ssh connections INTO this machine (herdr keeps running); then rh <host>
 # tokens today / this week
-alias tt="python3 ~/.config/tokscale/cline-cli-bridge.py >/dev/null 2>&1; tokscale --today"
-alias tw="python3 ~/.config/tokscale/cline-cli-bridge.py >/dev/null 2>&1; tokscale --week"
+alias tt="tokscale --today"
+alias tw="tokscale --week"
 
 # Editors
 alias e='FRESH_TREE=1 fresh --no-restore'  # just the named file(s): any flag skips orchestrator mode; FRESH_TREE opens the explorer (fresh init.ts)
