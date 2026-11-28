@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/runkids/skillshare/main/schemas/config.schema.json
+# Managed by chezmoi. claude + universal reach every agent: Codex, Pi, OpenCode, Kilo, Copilot, Gemini, Cursor, Crush
+# and Grok read ~/.agents/skills or ~/.claude/skills, so a target of their own would list each skill twice (`skillshare doctor`).
+
+preserve_tilde_on_save: true
+
+sources:
+  skills: ~/.config/skillshare/skills
+  agents: ~/.config/skillshare/agents
+  mcp: ./mcp.yaml
+
+mode: merge
+
+targets:
+  claude:
+    skills:
+      path: ~/.claude/skills
+  universal:
+    skills:
+      path: ~/.agents/skills
+
+# One AGENTS.md (~/.config/skillshare/extras/personal/AGENTS.md) for every agent. Claude follows @imports; the rest get
+# the text in a managed block at the top, so blocks that other tools write into the same files (ctx7, lean-ctx,
+# compound-plugin) stay untouched.
+extras:
+  - name: personal
+    file: AGENTS.md
+    targets:
+      - path: ~/.claude
+        as: CLAUDE.md
+        mode: import
+      - path: ~/.codex
+        mode: prepend
+      - path: ~/.config/opencode
+        mode: prepend
+      - path: ~/.pi/agent
+        mode: prepend
+      - path: ~/.gemini
+        as: GEMINI.md
+        mode: prepend
+      - path: ~/.copilot
+        as: copilot-instructions.md
+        mode: prepend
+
+# opencode and kilocode are left out on purpose: chezmoi manages their config files (opencode.json, kilo.jsonc), which
+# already carry context7, and a synced ado entry would put the ADO organization into the public dotfiles repo.
+mcp:
+  targets: [claude, codex, pi, copilot, gemini, cursor]
+
+ignore:
+  - .DS_Store
+  - .git/
+  - __pycache__/
+
+audit:
+  block_threshold: CRITICAL
