@@ -4,7 +4,7 @@
     "herdr": {
       "source": "github.com/ogulcancelik/herdr/skills/herdr",
       "type": "github-subdir",
-      "installed_at": "2026-11-28T16:52:18.152439+01:00",
+      "installed_at": "2026-11-28T17:23:54.672484+01:00",
       "repo_url": "https://github.com/ogulcancelik/herdr.git",
       "subdir": "skills/herdr",
       "version": "e8d7d97",
