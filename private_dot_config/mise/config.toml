@@ -117,7 +117,6 @@ gitleaks = "latest"
 "github:usestrix/strix" = "latest"
 "github:agentgateway/agentgateway" = "latest"
 "aqua:runkids/skillshare" = "latest"
-grok = "latest"
 
 [env]
 UV_SYSTEM_CERTS = "1"
