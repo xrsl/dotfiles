@@ -117,6 +117,7 @@ gitleaks = "latest"
 "github:usestrix/strix" = "latest"
 "github:agentgateway/agentgateway" = "latest"
 "aqua:runkids/skillshare" = "latest"
+"npm:@el4cteo/fast-anything" = "latest"
 
 [env]
 UV_SYSTEM_CERTS = "1"
