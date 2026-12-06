@@ -4,7 +4,7 @@
     "asd-ste100-skill": {
       "source": "github.com/danyuchn/asd-ste100-skill",
       "type": "github",
-      "installed_at": "2026-12-06T10:20:38.018146+01:00",
+      "installed_at": "2026-12-06T13:03:49.445305944Z",
       "repo_url": "https://github.com/danyuchn/asd-ste100-skill.git",
       "version": "c5026c9",
       "commit": "c5026c9e262e62bf8c500a46a195a92b2469765f",
@@ -53,6 +53,22 @@
       "repo_url": "https://github.com/danyuchn/asd-ste100-skill.git",
       "skills": [
         "."
+      ]
+    },
+    {
+      "repo_url": "https://github.com/ogulcancelik/herdr.git",
+      "skills": [
+        "skills/herdr"
+      ]
+    },
+    {
+      "repo_url": "https://github.com/modem-dev/hunk.git",
+      "branch": "v0.25.0",
+      "skills": [
+        "packages/hunk/skills/hunk-extensions",
+        "packages/hunk/skills/hunk-review",
+        "skills/hunk-launch-video",
+        "skills/hunk-release"
       ]
     }
   ]
