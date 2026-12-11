@@ -2,3 +2,19 @@
     autoCommit = true
     autoPush = true
 
+# run_ scripts run on every apply by design, so they would show in status and diff every time.
+[diff]
+    exclude = ["scripts"]
+
+[status]
+    exclude = ["scripts"]
+
+# Machine-local values: set by hand in ~/.config/chezmoi/chezmoi.toml, never committed.
+# Passed through here so `chezmoi init` keeps them.
+[data]
+{{- with .corporate_ca }}
+    corporate_ca = {{ . | quote }}
+{{- end }}
+{{- with .ado_org }}
+    ado_org = {{ . | quote }}
+{{- end }}
