@@ -283,7 +283,9 @@ alias cc='claude --dangerously-skip-permissions'
 alias ccc='claude -c --dangerously-skip-permissions'
 alias ccr='claude -r --dangerously-skip-permissions'
 alias ccb='cc --settings ~/.claude/settings.bedrock.json'  # Claude on Bedrock
+alias ccbc='ccc --settings ~/.claude/settings.bedrock.json'  # continue session on Bedrock
 alias ccbr='ccr --settings ~/.claude/settings.bedrock.json'  # resume session on Bedrock
+alias usage='just -f /Users/resulal/ghub/bedrock/justfile usage'  # Bedrock usage TUI
 # ccp: one-shot Claude call, like a raw API request. No tools, system prompt, settings,
 # skills or saved transcript; about 540 tokens of fixed overhead remain.
 #   ccp "question"    git diff | ccp "explain this"    ccp "question" -m opus
@@ -313,9 +315,11 @@ ccp() {
     --disable-slash-commands --setting-sources='' --system-prompt='' </dev/null
 }
 alias cx='codex --yolo'
-alias cxc='codex --yolo resume'
+alias cxr='codex --yolo resume'
+alias cxb='just -f /Users/resulal/ghub/bedrock/justfile codex --yolo'  # Codex on Bedrock
+alias cxbr='just -f /Users/resulal/ghub/bedrock/justfile codex --yolo resume'  # resume Codex session on Bedrock
 alias co='copilot --autopilot --allow-all-tools'
-alias coc='copilot --autopilot --allow-all-tools --resume'
+alias cor='copilot --autopilot --allow-all-tools --resume'
 oc() {
   # Key lives age-encrypted in ~/ghub/llm/fnox.toml; load it only for this run, never in zshrc.
   local key="$HETZNER_API_KEY"
@@ -328,6 +332,8 @@ alias crc="crush --yolo --continue"
 alias kl="kilo --auto"
 alias klc="kilo --auto --continue"
 alias klm="kilo --auto --mini"
+alias klb="KILO_CONFIG=~/.config/kilo/bedrock.json NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem kilo --auto"  # Kilo on Bedrock
+alias klbc="KILO_CONFIG=~/.config/kilo/bedrock.json NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem kilo --auto --continue"  # continue Kilo on Bedrock
 alias ca="cursor-agent --yolo"
 alias qw="qwen --yolo"
 alias cac="cursor-agent --yolo --continue"

@@ -119,6 +119,7 @@ gitleaks = "latest"
 "npm:@el4cteo/fast-anything" = "latest"
 codex = "latest"
 "github:vercel-labs/fx" = "latest"
+antigravity-cli = "latest"
 
 [env]
 UV_SYSTEM_CERTS = "1"
