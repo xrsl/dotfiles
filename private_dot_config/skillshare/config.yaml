@@ -6,9 +6,7 @@ sources:
   mcp: ./mcp.yaml
   skills: ~/.config/skillshare/skills
   agents: ~/.config/skillshare/agents
-
 mode: merge
-
 targets:
   claude:
     skills:
@@ -16,7 +14,6 @@ targets:
   universal:
     skills:
       path: ~/.agents/skills
-
 # One AGENTS.md (~/.config/skillshare/extras/personal/AGENTS.md) for every agent. Claude follows @imports; the rest get
 # the text in a managed block at the top, so blocks that other tools write into the same files (ctx7, lean-ctx,
 # compound-plugin) stay untouched.
@@ -36,23 +33,83 @@ extras:
       - path: ~/.copilot
         mode: prepend
         as: copilot-instructions.md
-
 # opencode and kilocode are left out on purpose: chezmoi manages their config files (opencode.json, kilo.jsonc), which
 # already carry context7, and a synced ado entry would put the ADO organization into the public dotfiles repo.
 mcp:
   targets:
     - claude
     - codex
-    - pi
+    - vscode
     - copilot
-    - cursor
-
+    - pi
 ignore:
   - .DS_Store
   - .git/
   - __pycache__/
-
 audit:
   block_threshold: CRITICAL
-
+  profile: default
 preserve_tilde_on_save: true
+plugins:
+  version: 2
+  packages:
+    code-simplifier:
+      bindings:
+        claude:
+          imported: true
+          native: code-simplifier@claude-plugins-official
+          marketplace: anthropics/claude-plugins-official
+    gopls-lsp:
+      bindings:
+        claude:
+          imported: true
+          native: gopls-lsp@claude-plugins-official
+          marketplace: anthropics/claude-plugins-official
+    liftroi:
+      bindings:
+        claude:
+          imported: true
+          native: liftroi@liftroi
+          marketplace: blackwoodseven/liftroi-plugins
+    mattpocock-skills:
+      bindings:
+        claude:
+          imported: true
+          native: mattpocock-skills@claude-plugins-official
+          marketplace: anthropics/claude-plugins-official
+    plannotator:
+      bindings:
+        claude:
+          imported: true
+          native: plannotator@plannotator
+          marketplace: backnotprop/plannotator
+    ponytail:
+      bindings:
+        claude:
+          imported: true
+          native: ponytail@ponytail
+          marketplace: DietrichGebert/ponytail
+    portal:
+      bindings:
+        claude:
+          imported: true
+          native: portal@portal
+          marketplace: spotify/portal-ai-plugins
+    shunt:
+      bindings:
+        claude:
+          imported: true
+          native: shunt@portal
+          marketplace: spotify/portal-ai-plugins
+    superpowers:
+      bindings:
+        claude:
+          imported: true
+          native: superpowers@claude-plugins-official
+          marketplace: anthropics/claude-plugins-official
+    worktrunk:
+      bindings:
+        claude:
+          imported: true
+          native: worktrunk@worktrunk
+          marketplace: max-sixty/worktrunk

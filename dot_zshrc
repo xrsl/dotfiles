@@ -334,10 +334,10 @@ alias klc="kilo --auto --continue"
 alias klm="kilo --auto --mini"
 alias klb="KILO_CONFIG=~/.config/kilo/bedrock.json NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem kilo --auto"  # Kilo on Bedrock
 alias klbc="KILO_CONFIG=~/.config/kilo/bedrock.json NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem kilo --auto --continue"  # continue Kilo on Bedrock
-alias ca="cursor-agent --yolo"
+alias ca="NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem cursor-agent --yolo"
 alias qw="qwen --yolo"
-alias cac="cursor-agent --yolo --continue"
-alias car="cursor-agent --yolo --resume"
+alias cac="NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem cursor-agent --yolo --continue"
+alias car="NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem cursor-agent --yolo --resume"
 
 # Worktrunk: multi-step aliases (newtree/sc/scp/pr/land/up/home/wip/rev) live in
 # ~/.config/worktrunk/config.toml; switch/remove cd propagates via shell integration.
