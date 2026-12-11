@@ -1,4 +1,5 @@
-# m — mise, except `m ls [query…]` goes to ml (fuzzy row filter), `m x` runs a tool once (below), and add/rm/clean/sync go through
+# m — mise, except `m ls [query…]` goes to ml (fuzzy row filter), `m up [query…]` resolves partial names (below),
+# `m x` runs a tool once (below), and add/rm/clean/sync go through
 # the ~/.justfile recipe (chezmoi sync, no leftovers); everything else hits mise's own shell function so `m shell` still evals.
 case ${1:-} in
   add|rm|remove|unuse|clean|sync) just -g mise "$@" ;;
@@ -17,5 +18,17 @@ case ${1:-} in
     (( $#bins )) || { mise install -q $t && bins=(${(f)"$(mise bin-paths --bin-names $t)"}) } || return
     (( ${bins[(Ie)$name]} || $#bins != 1 )) || name=$bins[1]
     mise x $t -- $name "$@" ;;
+  up|upgrade) local cmd=$1; shift
+    # a word that isn't a configured tool picks the ones containing it (m up skil → aqua:runkids/skillshare).
+    # Substring, not m ls's fuzzy match: a stray match here installs something.
+    # Resolved before mise runs: for an unknown name mise just says "All tools are up to date", so there is no miss to fall back from.
+    local names=(${(f)"$(mise ls --current --no-truncate | awk '{print $1}' | uniq)"}) args=() a hits
+    for a; do
+      if [[ $a == -* || $a == *@* ]] || (( ${names[(Ie)$a]} )); then args+=$a; continue; fi
+      hits=(${(f)"$(print -l $names | fzf --exact --filter "$a")"})
+      (( $#hits )) || { print -P "%F{red}m $cmd:%f no configured tool matches $a" >&2; return 1 }
+      print -P "%F{8}$a → ${(j:, :)hits}%f" >&2; args+=($hits)
+    done
+    mise $cmd $args ;;
   *) mise "$@" ;;
 esac
