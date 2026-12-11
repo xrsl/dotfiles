@@ -72,7 +72,7 @@ mise *args:
       # os-gated tools installed here anyway (`mise use` ignores os); `mise prune` counts them as used. Keep what a project config pins.
       installed=(${(f)"$(mise ls --installed --json | jq -r 'keys[]')"})
       projects=(${${(f)"$(print -l ~/.local/state/mise/tracked-configs/*(N@:A))"}:#$cfg})
-      for e in ${(f)"$(yq -p toml -o tsv '.tools | to_entries | .[] | select(.value.os) | .key + " " + (.value.os | join(" "))' $cfg)"}; do
+      for e in ${(f)"$(yq -p toml -o tsv '.tools | to_entries | .[] | select(.value | tag == "!!map") | select(.value.os) | .key + " " + (.value.os | join(" "))' $cfg)"}; do
         t=${e%% *}
         (( ${installed[(Ie)$t]} )) && skips ${=e#* } || continue
         grep -qsE "^\"?$t\"?[[:space:]]*=|^$t " $projects && continue
