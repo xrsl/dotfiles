@@ -28,7 +28,6 @@ docker-compose = { version = "latest", os = ["macos"] }  # the `docker compose` 
 eza = "latest"
 fd = "latest"
 "github:sinelaw/fresh" = "latest"
-fx = "latest"
 fzf = "latest"
 gh = "latest"
 "github:rikeda71/ghostty-pane-splitter" = { version = "latest", os = ["macos"] }
@@ -119,6 +118,7 @@ gitleaks = "latest"
 "aqua:runkids/skillshare" = "latest"
 "npm:@el4cteo/fast-anything" = "latest"
 codex = "latest"
+"github:vercel-labs/fx" = "latest"
 
 [env]
 UV_SYSTEM_CERTS = "1"
