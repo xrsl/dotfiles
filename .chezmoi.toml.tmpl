@@ -12,9 +12,9 @@
 # Machine-local values: set by hand in ~/.config/chezmoi/chezmoi.toml, never committed.
 # Passed through here so `chezmoi init` keeps them.
 [data]
-{{- with .corporate_ca }}
+{{- with index . "corporate_ca" }}
     corporate_ca = {{ . | quote }}
 {{- end }}
-{{- with .ado_org }}
+{{- with index . "ado_org" }}
     ado_org = {{ . | quote }}
 {{- end }}
