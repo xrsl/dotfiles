@@ -129,3 +129,48 @@ gh-to-buzz slug:
     buzz repos create --id $id --name $id --clone https://github.com/{{ slug }}.git --web https://github.com/{{ slug }} ${d:+--description=$d} --channel $ch | jq -r .link
     buzz projects create $id --repo $id --name $id ${d:+--description=$d} --channel $ch --visibility unlisted | jq -r .link
     git clone https://github.com/{{ slug }}.git ~/.buzz/REPOS/$id
+
+# Trust the corporate TLS-inspection root CA in this Linux machine's system store,
+# or stop trusting it: ls · add · rm · who [host]
+# The CA's name lives only in the local chezmoi config, never here (as for
+# run_after_corporate-ca.sh): [data] corporate_ca = "<part of its common name>".
+# `add` copies from ~/.aws/ca-bundle.pem (built on the Mac from the System
+# Keychain), never from a live connection: whoever sits in the middle would
+# choose the certificate you end up trusting. Expired certs are skipped.
+[linux]
+[doc("corporate CA in the system store: ls · add · rm · who [host]")]
+[script('bash')]
+tls cmd="ls" host="api.github.com":
+    set -euo pipefail
+    dir=/usr/local/share/ca-certificates bundle=~/.aws/ca-bundle.pem
+    case {{ quote(cmd) }} in
+      ls)
+        shopt -s nullglob; found=
+        for f in "$dir"/*.crt; do
+          found=1; echo "${f##*/}  $(openssl x509 -in "$f" -noout -subject -enddate | paste -sd' ')"
+        done
+        [ -n "$found" ] || echo "no extra CAs in $dir: only the OS defaults are trusted" ;;
+      who)
+        # s: = who the certificate is for, i: = who signed it
+        openssl s_client -connect {{ quote(host) }}:443 -servername {{ quote(host) }} </dev/null 2>/dev/null \
+          | grep -E '^ *[0-9]+ s:|^ +i:' ;;
+      add)
+        name=$(chezmoi data --format json | jq -r '.corporate_ca // empty')
+        [ -n "$name" ] || { echo "set [data] corporate_ca in ~/.config/chezmoi/chezmoi.toml" >&2; exit 1; }
+        [ -f "$bundle" ] || { echo "no $bundle: run 'j aws ca-bundle' on the Mac and copy it here" >&2; exit 1; }
+        tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+        awk -v d="$tmp" '/BEGIN CERT/{n++; f=sprintf("%s/%03d.pem", d, n)} f{print > f}' "$bundle"
+        added=0
+        for f in "$tmp"/*.pem; do
+          subject=$(openssl x509 -in "$f" -noout -subject)
+          grep -qiF -- "$name" <<<"$subject" || continue
+          openssl x509 -in "$f" -noout -checkend 0 >/dev/null || { echo "skip expired: $subject"; continue; }
+          sudo install -m 644 "$f" "$dir/corporate-ca-$(openssl x509 -in "$f" -noout -hash).crt"; added=1
+        done
+        [ "$added" = 1 ] || { echo "no valid CA matching corporate_ca in $bundle" >&2; exit 1; }
+        sudo update-ca-certificates ;;
+      rm)
+        sudo rm -fv "$dir"/corporate-ca-*.crt
+        sudo update-ca-certificates --fresh >/dev/null && echo "store rebuilt without the corporate CA" ;;
+      *) echo "usage: just -g tls [ls|add|rm|who [host]]" >&2; exit 1 ;;
+    esac
