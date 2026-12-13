@@ -1,0 +1,21 @@
+# oph — the 1Password shortcuts side by side, read from each wrapper's first line
+local v d n=0 i
+local -a descs argss
+local b=$'\e[1m' dim=$'\e[2m' w=$'\e[36m' p=$'\e[35m' k=$'\e[1;97m' y=$'\e[33m' g=$'\e[32m' off=$'\e[0m'
+for v in l g c e s d m r; do
+  d=$(head -1 ~/.config/zsh/functions/opi$v)
+  d=${${${d#*— }%; see _opv}% \(*\)}   # drop "# opiX — ", the trailer and the vault in parens
+  descs+=("${d%%: <*}"); argss+=("${${d#${descs[-1]}}#: }")
+  (( ${#descs[-1]} > n )) && n=${#descs[-1]}
+done
+print -r -- "${b}🔐 1Password${off}   ${w}${b}opi*${off} work ${dim}(Employee)${off}   ${p}${b}opp*${off} personal ${dim}(Private)${off}"
+print
+i=0
+for v in l g c e s d m r; do
+  (( ++i ))
+  d=${descs[i]}; [[ -n ${argss[i]} ]] && d="${(r:n:)d}   ${y}${argss[i]}${off}"   # pad only when args follow
+  print -r -- "  ${w}opi${k}$v${off}  ${p}opp${k}$v${off}   $d"
+done
+print
+print -r -- "  ${g}fzf${off}   ${dim}leave out ITEM on ${off}g c e d m${dim} to pick it; in e, tab picks several${off}"
+print -r -- "  ${g}-v${off}    ${dim}VAULT picks another vault in the same account; for m, the source${off}"

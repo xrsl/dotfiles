@@ -1,2 +1,2 @@
-# opps — save/update a key: <ITEM> [VALUE] (Private vault); see _opv
-_opv personal save "$@"
+# opps — set a key, creating or updating it: <ITEM> [VALUE] (Private vault); see _opv
+_opv personal set "$@"

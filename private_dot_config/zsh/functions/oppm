@@ -1,0 +1,2 @@
+# oppm — move a key to the other vault: <ITEM|ID> [-f] (Private → Employee); see _opv
+_opv personal move "$@"

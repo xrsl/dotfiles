@@ -1,0 +1,2 @@
+# opim — move a key to the other vault: <ITEM|ID> [-f] (Employee → Private); see _opv
+_opv work move "$@"
