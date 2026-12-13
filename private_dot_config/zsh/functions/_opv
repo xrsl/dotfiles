@@ -1,12 +1,21 @@
-# _opv <work|personal> <list|get|copy|export|save|delete> [args] — shared 1Password logic for opi*/opp*.
-# work -> Employee vault, personal -> Private vault. Keys are API Credentials (credential field).
-local label loc
+# _opv <work|personal> <list|get|copy|export|save|delete> [-v|--vault <vault>] [args] — shared 1Password logic for opi*/opp*.
+# work -> Employee vault (default), personal -> Private vault (default). Keys are API Credentials (credential field).
+local account label loc
 case "$1" in
-  work)     label=Employee loc=(--account blackwoodseven.1password.eu --vault Employee) ;;
-  personal) label=Private  loc=(--account my.1password.eu --vault Private) ;;
-  *) echo "_opv: bad vault: $1" >&2; return 1 ;;
+  work)     account=blackwoodseven.1password.eu label=Employee ;;
+  personal) account=my.1password.eu             label=Private ;;
+  *) echo "_opv: bad profile: $1" >&2; return 1 ;;
 esac
 local cmd="$2"; shift 2
+if [[ "$1" == "-v" || "$1" == "--vault" ]]; then
+  [ -z "$2" ] && { echo "_opv: $1 requires a vault name" >&2; return 1; }
+  label="$2"; shift 2
+elif [[ "$1" == --vault=* ]]; then
+  label="${1#--vault=}"
+  [ -z "$label" ] && { echo "_opv: --vault requires a vault name" >&2; return 1; }
+  shift
+fi
+loc=(--account "$account" --vault "$label")
 case "$cmd" in
   list)  # newest saved first
     local json
@@ -56,11 +65,11 @@ for r in rows:
     [ -z "$val" ] && { echo "save: empty value" >&2; return 1; }
     if op item get "$item" "${loc[@]}" >/dev/null 2>&1; then
       op item edit "$item" "${loc[@]}" "credential=$val" >/dev/null || return
-      echo "updated $item"
+      echo "updated $item in $label"
     else
       op item create --category "API Credential" --title "$item" "${loc[@]}" \
         "username=$item" "credential=$val" "type=bearer" >/dev/null || return
-      echo "created $item"
+      echo "created $item in $label"
     fi ;;
   delete) # permanent; confirms unless -f
     [ -z "$1" ] && { echo "usage: delete <item|id> [-f]" >&2; return 1; }
