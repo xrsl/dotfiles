@@ -17,9 +17,9 @@ elif [[ "$1" == --vault=* ]]; then
 fi
 loc=(--account "$account" --vault "$label")
 case "$cmd" in
-  list)  # newest saved first
+  list)  # API Credentials only, newest saved first
     local json
-    json=$(op item list "${loc[@]}" --format json "$@") || return
+    json=$(op item list "${loc[@]}" --categories "API Credential" --format json "$@") || return
     print -r -- "$json" | python3 -c '
 import json, sys
 from datetime import datetime
