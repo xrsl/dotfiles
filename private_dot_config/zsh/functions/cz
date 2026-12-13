@@ -2,7 +2,7 @@
 #   cz       chezmoi status (live vs source drift); a ✓ line when there is none
 #   cz s [path…]  same as cz (status); paths limit the status
 #   cz p     PULL: remote → source → live files (overwrites live edits); prints the commits pulled and files applied
-#   cz P [path…]  PUSH: pull, then hunk review (- = repo copy, + = your live file), confirm, live files → source → remote; paths limit both the review and the push
+#   cz P [path…]  PUSH: pull, then hunk review (- = repo copy, + = your live file), confirm, live files → source → remote; paths limit both the review and the push; warns when the source itself holds uncommitted edits
 #   cz ls    managed files (no dirs) as ~/… paths, ready to copy
 #   cz d [path…]  hunk: - = live file, + = repo copy (what `cz p` / apply would write over live)
 #   cz …     anything else passes straight to chezmoi
@@ -38,7 +38,16 @@ case $1 in
   P)
     shift
     d=$(chezmoi diff --reverse --no-pager "$@") || return
-    [[ -n $d ]] || { print -r -- "${ok}nothing to push: live files match source$off" >&2; return; }
+    if [[ -z $d ]]; then   # live = source, but edits made in the source itself sit uncommitted and re-add never sees them
+      out=$(chezmoi git -- status --short) || return
+      if [[ -n $out ]]; then
+        print -r -- "${warn}source has uncommitted changes, made in the source, not live: cz git -- commit$off" >&2
+        for line in ${(f)out}; print -r -- "    $dim$line$off" >&2
+      else
+        print -r -- "${ok}nothing to push: live files match source$off" >&2
+      fi
+      return
+    fi
     local k=$'%F{yellow}cz P:%f  %F{red}- repo copy%f  →  %F{green}+ your live file%f'
     print -P "$k"
     print -r -- "$d" | hunk patch || return
