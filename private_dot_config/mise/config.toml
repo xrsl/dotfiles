@@ -116,7 +116,6 @@ gitleaks = "latest"
 "github:agentgateway/agentgateway" = "latest"
 "aqua:runkids/skillshare" = "latest"
 "npm:@el4cteo/fast-anything" = "latest"
-codex = "latest"
 "github:vercel-labs/fx" = "latest"
 antigravity-cli = "latest"
 
