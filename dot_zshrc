@@ -334,6 +334,15 @@ alias klc="kilo --auto --continue"
 alias klm="kilo --auto --mini"
 alias klb="KILO_CONFIG=~/.config/kilo/bedrock.json NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem kilo --auto"  # Kilo on Bedrock
 alias klbc="KILO_CONFIG=~/.config/kilo/bedrock.json NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem kilo --auto --continue"  # continue Kilo on Bedrock
+# klr: pick a Kilo session for this project with fzf and resume it (like ccr)
+klr() {
+  local id
+  id=$(kilo session list --format json 2>/dev/null \
+    | jq -r '.[] | "\(.id)\t\(.updated/1000 | strflocaltime("%Y-%m-%d %H:%M"))\t\(.title)"' \
+    | fzf --delimiter='\t' --with-nth=2.. --prompt='kilo session> ' | cut -f1)
+  [[ -n $id ]] && kilo --auto --session "$id" "$@"
+}
+alias klbr="KILO_CONFIG=~/.config/kilo/bedrock.json NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem klr"  # resume Kilo on Bedrock
 alias ca="NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem cursor-agent --yolo"
 alias qw="qwen --yolo"
 alias cac="NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem cursor-agent --yolo --continue"
