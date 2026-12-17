@@ -2,9 +2,11 @@
   "env": {
 {{- if stat (joinPath .chezmoi.homeDir ".aws/ca-bundle.pem") }}
     "NODE_EXTRA_CA_CERTS": "{{ .chezmoi.homeDir }}/.aws/ca-bundle.pem",
-    "SSL_CERT_FILE": "{{ .chezmoi.homeDir }}/.aws/ca-bundle.pem"
+    "SSL_CERT_FILE": "{{ .chezmoi.homeDir }}/.aws/ca-bundle.pem",
 {{- end }}
+    "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3"
   },
+  "autoCompactWindow": 250000,
   "permissions": {
     "allow": [
       "mcp__codegraph__codegraph_explore",
@@ -15,7 +17,23 @@
       "mcp__codegraph__codegraph_impact",
       "mcp__codegraph__codegraph_files",
       "mcp__codegraph__codegraph_status"
-    ]
+    ],
+    "deny": ["Workflow"]
+  },
+  "skillOverrides": {
+    "anthropic-skills:built-in-browser": "user-invocable-only",
+    "anthropic-skills:chrome-browser": "user-invocable-only",
+    "anthropic-skills:computer-use": "user-invocable-only",
+    "anthropic-skills:deep-research": "user-invocable-only",
+    "anthropic-skills:docs": "user-invocable-only",
+    "anthropic-skills:docx": "user-invocable-only",
+    "anthropic-skills:google-workspace": "user-invocable-only",
+    "anthropic-skills:import-memory": "user-invocable-only",
+    "anthropic-skills:morning": "user-invocable-only",
+    "anthropic-skills:pdf": "user-invocable-only",
+    "anthropic-skills:pptx": "user-invocable-only",
+    "anthropic-skills:skill-creator": "user-invocable-only",
+    "anthropic-skills:xlsx": "user-invocable-only"
   },
   "hooks": {
     "SessionStart": [
@@ -40,7 +58,7 @@
     "code-simplifier@claude-plugins-official": true,
     "gopls-lsp@claude-plugins-official": true,
     "plannotator@plannotator": true,
-    "superpowers@claude-plugins-official": true,
+    "superpowers@claude-plugins-official": false,
     "worktrunk@worktrunk": true,
     "portal@portal": false,
     "shunt@portal": false,
@@ -105,6 +123,11 @@
     "claude-sonnet-5-5": {
       "effortLevel": "low"
     }
+{{- if hasKey . "bedrock_opus_arn" }},
+    {{ .bedrock_opus_arn | quote }}: {
+      "effortLevel": "high"
+    }
+{{- end }}
   },
   "tui": "default",
   "skipDangerousModePermissionPrompt": true,
