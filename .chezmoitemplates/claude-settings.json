@@ -4,6 +4,7 @@
     "NODE_EXTRA_CA_CERTS": "{{ .chezmoi.homeDir }}/.aws/ca-bundle.pem",
     "SSL_CERT_FILE": "{{ .chezmoi.homeDir }}/.aws/ca-bundle.pem",
 {{- end }}
+    "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3"
   },
   "autoCompactWindow": 250000,

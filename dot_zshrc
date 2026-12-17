@@ -279,8 +279,7 @@ alias gcl="git log --graph --decorate --format='%C(yellow)%h %C(blue)%<(14,trunc
 alias ghr="gh repo view --web"  # open current repo in browser
 
 # Agents
-# claude.ai connectors (Notion, Figma, LIFT ROI prd…) stay off; one session with them: ENABLE_CLAUDEAI_MCP_SERVERS=true cc
-export ENABLE_CLAUDEAI_MCP_SERVERS=false
+# claude.ai connectors are off in Claude settings; one session with them: cc --settings '{"env":{"ENABLE_CLAUDEAI_MCP_SERVERS":"true"}}'
 alias cc='claude --dangerously-skip-permissions'
 alias ccc='claude -c --dangerously-skip-permissions'
 alias ccb='cc --settings ~/.claude/settings.bedrock.json'  # Claude on Bedrock
