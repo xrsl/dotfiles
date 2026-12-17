@@ -24,8 +24,6 @@ extras:
       - path: ~/.claude
         mode: import
         as: CLAUDE.md
-      - path: ~/.codex
-        mode: prepend
       - path: ~/.config/opencode
         mode: prepend
       - path: ~/.pi/agent

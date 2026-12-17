@@ -8,6 +8,7 @@
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3"
   },
   "autoCompactWindow": 250000,
+  "skillListingBudgetFraction": 0.02,
   "permissions": {
     "allow": [
       "mcp__codegraph__codegraph_explore",
