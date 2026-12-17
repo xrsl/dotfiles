@@ -66,6 +66,8 @@
     "ponytail@ponytail": true,
     "recast@synced": false,
     "liftroi@synced": false,
+    "nist-ai-rmf-preflight@synced": false,
+    "cowork-plugin-management@synced": false,
     "mattpocock-skills@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
