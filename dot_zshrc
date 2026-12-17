@@ -285,6 +285,7 @@ alias ccr='claude -r --dangerously-skip-permissions'
 alias ccb='cc --settings ~/.claude/settings.bedrock.json'  # Claude on Bedrock
 alias ccbc='ccc --settings ~/.claude/settings.bedrock.json'  # continue session on Bedrock
 alias ccbr='ccr --settings ~/.claude/settings.bedrock.json'  # resume session on Bedrock
+alias ccbm='CCM_SETTINGS=~/.claude/settings.bedrock.json ccm'  # Bedrock + opt-in MCP servers (ccm function)
 alias usage='just -f /Users/resulal/ghub/bedrock/justfile usage'  # Bedrock usage TUI
 # ccp: one-shot Claude call, like a raw API request. No tools, system prompt, settings,
 # skills or saved transcript; about 540 tokens of fixed overhead remain.

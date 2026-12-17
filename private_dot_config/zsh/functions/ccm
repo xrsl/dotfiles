@@ -1,0 +1,16 @@
+# ccm [server…] [claude args…] — start Claude Code with opt-in MCP servers, only for this session.
+#   Opt-in = servers in skillshare's mcp.yaml that Claude doesn't get globally (global: false, or targets without claude).
+#   No server named → fzf multi-pick (Tab picks several, Esc cancels). Claude's own flags pass through:
+#   ccm sentry posthog -w fix-x   two servers, in a new Claude worktree
+#   ccm -r                        pick servers, then resume a session (ccm -c continues the last one)
+#   ccbm …                        the same on Bedrock (alias: CCM_SETTINGS=~/.claude/settings.bedrock.json)
+local defs=$(yq -o=json '.servers' ~/.config/skillshare/mcp.yaml | jq -c '
+  with_entries(select(.value.global == false or (.value.targets != null and (.value.targets | index("claude") | not)))
+    | .value |= ({type: (if .url then "http" else "stdio" end)} + ({url, command, args} | with_entries(select(.value != null)))))')
+local names=(${(f)"$(jq -r 'keys[]' <<<$defs)"}) pick=() settings=()
+while (( $# )) && (( ${names[(Ie)$1]} )); do pick+=$1; shift; done
+(( $#pick )) || pick=(${(f)"$(print -l $names | fzf -m --prompt='mcp> ' --header='Tab picks several · Enter starts · Esc cancels')"})
+(( $#pick )) || return 1
+[[ -n $CCM_SETTINGS ]] && settings=(--settings $CCM_SETTINGS)
+claude --dangerously-skip-permissions $settings \
+  --mcp-config "$(jq -c '{mcpServers: with_entries(select(.key | IN($ARGS.positional[])))}' --args $pick <<<$defs)" "$@"

@@ -1,6 +1,7 @@
 # MCP servers for every agent: `skillshare sync mcp` writes them into each agent's own config (targets in config.yaml).
 # A chezmoi template, so edit it with `chezmoi edit ~/.config/skillshare/mcp.yaml`, then `skillshare sync mcp`.
 # The ADO organization lives only in the local chezmoi config, never here: [data] ado_org = "<org>". Unset, ado is left out.
+# `global: false` = opt-in: written to no agent; start Claude with one through `ccm` / `ccbm` (zsh function).
 servers:
   context7:
     url: https://mcp.context7.com/mcp
@@ -13,4 +14,14 @@ servers:
     # -d keeps the tool list to what ~/ghub/ado/justfile uses; add pipelines, wiki, search, test-plans as needed.
     command: npx
     args: ["-y", "@azure-devops/mcp", {{ .ado_org | quote }}, "-d", "core", "work", "work-items", "repositories"]
+    targets: [vscode, copilot, pi]  # Claude gets it only through ccm
 {{- end }}
+  linear:
+    url: https://mcp.linear.app/mcp
+    global: false
+  sentry:
+    url: https://mcp.sentry.dev/mcp
+    global: false
+  posthog:
+    url: https://mcp.posthog.com/mcp
+    global: false
