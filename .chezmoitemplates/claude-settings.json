@@ -18,7 +18,7 @@
       "mcp__codegraph__codegraph_files",
       "mcp__codegraph__codegraph_status"
     ],
-    "deny": ["Workflow"]
+    "deny": ["Workflow", "mcp__claude-artifacts"]
   },
   "skillOverrides": {
     "anthropic-skills:built-in-browser": "user-invocable-only",
@@ -55,6 +55,7 @@
     "refreshInterval": 30
   },
   "enabledPlugins": {
+    "cc-plugin-easel@builtin": false,
     "code-simplifier@claude-plugins-official": true,
     "gopls-lsp@claude-plugins-official": true,
     "plannotator@plannotator": true,

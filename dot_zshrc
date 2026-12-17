@@ -279,12 +279,12 @@ alias gcl="git log --graph --decorate --format='%C(yellow)%h %C(blue)%<(14,trunc
 alias ghr="gh repo view --web"  # open current repo in browser
 
 # Agents
+# claude.ai connectors (Notion, Figma, LIFT ROI prd…) stay off; one session with them: ENABLE_CLAUDEAI_MCP_SERVERS=true cc
+export ENABLE_CLAUDEAI_MCP_SERVERS=false
 alias cc='claude --dangerously-skip-permissions'
 alias ccc='claude -c --dangerously-skip-permissions'
-alias ccr='claude -r --dangerously-skip-permissions'
 alias ccb='cc --settings ~/.claude/settings.bedrock.json'  # Claude on Bedrock
 alias ccbc='ccc --settings ~/.claude/settings.bedrock.json'  # continue session on Bedrock
-alias ccbr='ccr --settings ~/.claude/settings.bedrock.json'  # resume session on Bedrock
 alias ccbm='CCM_SETTINGS=~/.claude/settings.bedrock.json ccm'  # Bedrock + opt-in MCP servers (ccm function)
 alias usage='just -f /Users/resulal/ghub/bedrock/justfile usage'  # Bedrock usage TUI
 # ccp: one-shot Claude call, like a raw API request. No tools, system prompt, settings,
@@ -335,7 +335,7 @@ alias klc="kilo --auto --continue"
 alias klm="kilo --auto --mini"
 alias klb="KILO_CONFIG=~/.config/kilo/bedrock.json NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem kilo --auto"  # Kilo on Bedrock
 alias klbc="KILO_CONFIG=~/.config/kilo/bedrock.json NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem kilo --auto --continue"  # continue Kilo on Bedrock
-# klr: pick a Kilo session for this project with fzf and resume it (like ccr)
+# klr: pick a Kilo session for this project with fzf and resume it (like cc -r)
 klr() {
   local id
   id=$(kilo session list --format json 2>/dev/null \
