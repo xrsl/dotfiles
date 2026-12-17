@@ -22,6 +22,38 @@
       "{{ .chezmoi.homeDir }}/go/pkg/mod/charm.land/bubbletea/v2@v2.0.2/*": "allow",
       "{{ .chezmoi.homeDir }}/.config/herdr/*": "allow",
       "{{ .chezmoi.homeDir }}/*": "allow"
+    },
+    // Kilo also reads ~/.claude/skills: Claude's claude.ai account skills (synced/) and stale copies in its .trash/.
+    // None is useful here, and each one costs tokens on every call.
+    "skill": {
+      "built-in-browser": "deny",
+      "chrome-browser": "deny",
+      "computer-use": "deny",
+      "deep-research": "deny",
+      "docs": "deny",
+      "docx": "deny",
+      "google-workspace": "deny",
+      "import-memory": "deny",
+      "morning": "deny",
+      "pdf": "deny",
+      "pptx": "deny",
+      "skill-creator": "deny",
+      "xlsx": "deny",
+      "artifact-emulator": "deny",
+      "create-kantar-pptx": "deny",
+      "lift-roi-epics-and-features": "deny",
+      "nist-ai-rmf-preflight": "deny"
+    }
+  },
+  // Compact at 25% of the model's window (~250k on 1M models); Kilo's default waits until the window is nearly full.
+  // Kilo 7.8.x reads threshold_percent; newer schemas call it buffer.
+  "compaction": {
+    "threshold_percent": 25
+  },
+  // Stop explore subagents after 25 steps; longer runs were 10% of all input.
+  "agent": {
+    "explore": {
+      "steps": 25
     }
   },
   "mcp": {
