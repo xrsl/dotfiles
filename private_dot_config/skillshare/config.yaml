@@ -1,19 +1,39 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/runkids/skillshare/main/schemas/config.schema.json
 
-# Managed by chezmoi. claude + universal reach every agent: Codex, Pi, OpenCode, Kilo, Copilot, Cursor, Crush and Grok
-# read ~/.agents/skills or ~/.claude/skills, so a target of their own would list each skill twice (`skillshare doctor`).
+# Managed by chezmoi. claude + universal reach every agent's skills: Codex, Pi, OpenCode, Kilo, Copilot, Cursor, Crush and
+# Grok read ~/.agents/skills or ~/.claude/skills, so a skills target of their own would list each skill twice
+# (`skillshare doctor`). opencode and kilocode are targets for native agents only, hence skills `enabled: false`.
+# Kilo has no built-in agents path in skillshare; it reads ~/.config/kilo/agents (verified 2026-12-17, kilo 7.8.40).
 sources:
   mcp: ./mcp.yaml
   skills: ~/.config/skillshare/skills
   agents: ~/.config/skillshare/agents
+
 mode: merge
+
 targets:
   claude:
     skills:
       path: ~/.claude/skills
+  kilocode:
+    skills:
+      path: ~/.config/kilo/skills
+      enabled: false
+    agents:
+      path: ~/.config/kilo/agents
+      exclude:
+        - '*-architect'
+  opencode:
+    skills:
+      path: ~/.config/opencode/skills
+      enabled: false
+    agents:
+      exclude:
+        - '*-architect'
   universal:
     skills:
       path: ~/.agents/skills
+
 # One AGENTS.md (~/.config/skillshare/extras/personal/AGENTS.md) for every agent. Claude follows @imports; the rest get
 # the text in a managed block at the top, so blocks that other tools write into the same files (ctx7, lean-ctx,
 # compound-plugin) stay untouched.
@@ -31,6 +51,7 @@ extras:
       - path: ~/.copilot
         mode: prepend
         as: copilot-instructions.md
+
 # opencode and kilocode are left out on purpose: chezmoi manages their config files (opencode.json, kilo.jsonc), which
 # already carry context7, and a synced ado entry would put the ADO organization into the public dotfiles repo.
 mcp:
@@ -39,14 +60,7 @@ mcp:
     - vscode
     - copilot
     - pi
-ignore:
-  - .DS_Store
-  - .git/
-  - __pycache__/
-audit:
-  block_threshold: CRITICAL
-  profile: default
-preserve_tilde_on_save: true
+
 plugins:
   version: 2
   packages:
@@ -110,3 +124,14 @@ plugins:
           imported: true
           native: worktrunk@worktrunk
           marketplace: max-sixty/worktrunk
+
+ignore:
+  - .DS_Store
+  - .git/
+  - __pycache__/
+
+audit:
+  block_threshold: CRITICAL
+  profile: default
+
+preserve_tilde_on_save: true
