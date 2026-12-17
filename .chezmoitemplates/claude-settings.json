@@ -30,6 +30,7 @@
     "anthropic-skills:google-workspace": "user-invocable-only",
     "anthropic-skills:import-memory": "user-invocable-only",
     "anthropic-skills:morning": "user-invocable-only",
+    "anthropic-skills:nist-ai-rmf-preflight": "off",
     "anthropic-skills:pdf": "user-invocable-only",
     "anthropic-skills:pptx": "user-invocable-only",
     "anthropic-skills:skill-creator": "user-invocable-only",
