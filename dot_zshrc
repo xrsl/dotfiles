@@ -369,7 +369,7 @@ alias .j='just -g'
 compdef _m m  # our shortcut surface only; the full mise completion stays on `mise`
 compdef _skl skl  # likewise for skillshare
 compdef _cz cz  # completions for functions/ live beside them (fpath is added after compinit)
-compdef _h h
+compdef _h h eh  # eh takes the same paths, as a filtered review
 alias kp='killport --no-fail'
 
 # ── PLUGINS ───────────────────────────────────────────────────────────────────

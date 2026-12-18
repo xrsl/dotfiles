@@ -20,16 +20,18 @@ pr = "~/.local/bin/wt-pr-compose {{ args }}"
 
 # LAND — commit → merge origin/main → push → PR (if absent) → wait CI → merge → remove worktree.
 # Idempotent: safe to re-run after a partial failure; stops before merge if CI fails.
-land = "{ git diff --quiet && git diff --cached --quiet || wt step commit || git commit; } && git fetch -q origin {{ default_branch }} && git merge --no-edit origin/{{ default_branch }} && git push -u origin HEAD && { gh pr view --json number >/dev/null 2>&1 || gh pr create --fill {{ args }}; } && sleep 8 && gh pr checks --watch --interval 10 && { gh merge || gh pr view --json state -q .state | grep -qx MERGED; } && { git fetch -q origin {{ default_branch }} || true; } && wt remove -D"
+# --admin bypasses branch protection (required review); CI has already passed by then.
+land = "{ git diff --quiet && git diff --cached --quiet || wt step commit || git commit; } && git fetch -q origin {{ default_branch }} && git merge --no-edit origin/{{ default_branch }} && git push -u origin HEAD && { gh pr view --json number >/dev/null 2>&1 || gh pr create --fill {{ args }}; } && sleep 8 && gh pr checks --watch --interval 10 && { gh pr merge --squash --admin || gh pr view --json state -q .state | grep -qx MERGED; } && { git fetch -q origin {{ default_branch }} || true; } && wt remove -D"
 
 # DEV LOOP
-up = "git fetch -q origin {{ default_branch }} && git rebase origin/{{ default_branch }}"  # rebase onto fresh origin/main
+up = "git fetch -q origin {{ default_branch }} && wt step rebase"                       # rebase onto fresh origin/main; no-op if current
 home = "wt switch ^ && (git -C {{ repo_path }} pull --ff-only -q &)"                      # main worktree, ff in background
 wip = "git add -A && git commit -m wip --no-verify"                                       # undo: git reset --soft HEAD~1
 rev = "wt switch pr:{{ args }}"                                                           # review PR in a worktree
 
 [list]
 summary = true  # LLM branch summaries via [commit.generation]
+json-schema = 2 # `wt list --format json` envelope; unset emits the legacy bare array with a warning
 
 [commit.generation]
 command = "~/.local/bin/wt-llm-commit"

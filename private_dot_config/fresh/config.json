@@ -13,14 +13,19 @@
     "follow_active_buffer": true
   },
   "active_keybinding_map": "vscode",
+  "keybindings": [
+    { "key": "g", "modifiers": ["ctrl", "shift"], "action": "review_changes", "when": "global" },
+    { "key": "e", "modifiers": ["ctrl"], "action": "toggle_sidebar", "when": "global" }
+  ],
   "plugins": {
     "orchestrator": {
       "settings": {
-        "autoOpenDock": "never"
+        "auto_open_dock": "never"
       }
     },
     "welcome_screen": {
       "enabled": false
     }
-  }
+  },
+  "version": 4
 }

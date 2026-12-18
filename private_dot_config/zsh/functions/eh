@@ -1,9 +1,26 @@
-# eh [ref|A..B] -- `h` in fresh's review view (FRESH_REVIEW is read by ~/.config/fresh/init.ts).
+# eh [ref|A..B|path] -- `h` in fresh's review view (FRESH_REVIEW is read by ~/.config/fresh/init.ts).
 # No arg = uncommitted changes; ref = ref..HEAD. fresh can't diff the working tree against a
 # ref, so unlike `h main`, `eh main` shows committed changes only.
-local r=${1:-worktree}
-if [[ -n $1 && $1 != *..* ]]; then
-  git rev-parse --verify --quiet "$1^{commit}" >/dev/null || { echo "eh: unknown ref: $1" >&2; return 1; }
+# A path (Tab offers `hl`'s files, as for `h`) narrows the uncommitted review to it, Files list
+# hidden (FRESH_REVIEW_FILE tells init.ts not to open it). fresh has no argument for its review
+# filter and init.ts can't type into it, so inside Rex this pane types `/path` Enter, then `F`
+# to hide the list `/` opened. Outside Rex the review opens unfiltered.
+# The filter is one substring, so only the first path counts.
+local r=worktree f=
+if [[ $1 == *..* ]]; then
+  r=$1
+elif [[ -n $1 && ! -e $1 ]] && git rev-parse --verify --quiet "$1^{commit}" >/dev/null; then
   r="$1..HEAD"
+elif [[ -n $1 && -n $REX_BLOCK ]]; then
+  f=$1
+  local b=$REX_BLOCK
+  # Each key waits for the screen it needs: sent early, a key lands in the wrong mode.
+  _eh_wait() { repeat 250 { rex capture -b $b 2>/dev/null | grep -q -- "$1" && return; sleep 0.02 }; return 1 }  # 5 s
+  {
+    _eh_wait 'Review Diff —' && rex send -b $b /
+    # The field draws before it takes keys: without the pause the path's first letter is lost.
+    _eh_wait 'Filter files:' && sleep 0.1 && rex send -b $b "$f" && rex send-key -b $b enter
+    _eh_wait 'Filter "' && rex send -b $b F
+  } &>/dev/null &!
 fi
-FRESH_REVIEW=$r fresh --no-restore  # any flag skips orchestrator mode: a plain editor here
+FRESH_REVIEW=$r FRESH_REVIEW_FILE=$f fresh --no-restore  # any flag skips orchestrator mode

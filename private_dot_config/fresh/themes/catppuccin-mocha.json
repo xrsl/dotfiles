@@ -5,9 +5,14 @@
     "fg": [205, 214, 244],
     "cursor": [245, 224, 220],
     "selection_bg": [88, 91, 112],
-    "current_line_bg": [49, 50, 68],
+    "current_line_bg": [69, 71, 90],
     "line_number_fg": [108, 112, 134],
-    "line_number_bg": [30, 30, 46]
+    "line_number_bg": [30, 30, 46],
+    "diff_add_bg": [33, 99, 62],
+    "diff_remove_bg": [119, 34, 58],
+    "diff_modify_bg": [51, 60, 87],
+    "diff_add_highlight_bg": [40, 119, 74],
+    "diff_remove_highlight_bg": [150, 44, 74]
   },
   "ui": {
     "tab_active_fg": [205, 214, 244],
