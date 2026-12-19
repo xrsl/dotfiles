@@ -25,3 +25,10 @@ servers:
   posthog:
     url: https://mcp.posthog.com/mcp
     global: false
+  graylog:
+    # Graylog 7 built-in MCP (System → Configurations → MCP). Key: op://Employee/GRAYLOG_API_KEY/credential.
+    # Graylog wants Basic base64("<key>:token"), so the header var holds the whole value, not the bare key.
+    url: https://graylog.ops.bw7.io/api/mcp
+    headers:
+      Authorization: {fromEnv: GRAYLOG_AUTH_HEADER}
+    global: false

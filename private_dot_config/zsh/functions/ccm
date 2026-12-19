@@ -6,11 +6,16 @@
 #   ccbm …                        the same on Bedrock (alias: CCM_SETTINGS=~/.claude/settings.bedrock.json)
 local defs=$(yq -o=json '.servers' ~/.config/skillshare/mcp.yaml | jq -c '
   with_entries(select(.value.global == false or (.value.targets != null and (.value.targets | index("claude") | not)))
-    | .value |= ({type: (if .url then "http" else "stdio" end)} + ({url, command, args} | with_entries(select(.value != null)))))')
+    | .value |= ({type: (if .url then "http" else "stdio" end)} + ({url, command, args,
+        headers: (.headers | if . then map_values(if type == "object" then "${\(.fromEnv)}" else . end) else null end)}
+        | with_entries(select(.value != null)))))')
 local names=(${(f)"$(jq -r 'keys[]' <<<$defs)"}) pick=() settings=()
 while (( $# )) && (( ${names[(Ie)$1]} )); do pick+=$1; shift; done
 (( $#pick )) || pick=(${(f)"$(print -l $names | fzf -m --prompt='mcp> ' --header='Tab picks several · Enter starts · Esc cancels')"})
 (( $#pick )) || return 1
 [[ -n $CCM_SETTINGS ]] && settings=(--settings $CCM_SETTINGS)
+# Graylog wants Basic base64("<key>:token"); build it from 1Password only when graylog is picked.
+(( ${pick[(Ie)graylog]} )) && [[ -z $GRAYLOG_AUTH_HEADER ]] && local -x GRAYLOG_AUTH_HEADER="Basic $(printf '%s:token' \
+  "$(op read --account blackwoodseven.1password.eu op://Employee/GRAYLOG_API_KEY/credential)" | base64)"
 claude --dangerously-skip-permissions $settings \
   --mcp-config "$(jq -c '{mcpServers: with_entries(select(.key | IN($ARGS.positional[])))}' --args $pick <<<$defs)" "$@"

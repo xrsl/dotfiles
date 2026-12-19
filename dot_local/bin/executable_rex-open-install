@@ -1,0 +1,125 @@
+#!/bin/zsh -f
+# rex-open-install: builds ~/Applications/Rex Open.app and makes it the Mac's default app for code and text files, so
+# opening one anywhere (cmd+click in Rex, Finder, another app) opens it in `e` (fresh) in a new Rex tab, through
+# ~/.local/bin/rex-tab. Markdown is rexmd's helper app, which hands Rex Open what isn't clicked in Rex (README).
+# Rerun it after editing the list or the code. Failed opens go to ~/Library/Logs/rex-open.log; nothing falls back to
+# another app. Undo, giving the types to another app: ~/Applications/Rex\ Open.app/Contents/MacOS/rex-open --default
+# BUNDLE_ID EXT...
+set -e
+local -a exts=(py ts tsx js mjs jsx go rs lua swift c h cpp hpp rb java kt cs php sql css sh zsh bash
+  json yaml yml toml ini conf env xml csv txt log)
+local app=~/Applications/Rex\ Open.app build=$(mktemp -d)
+trap 'rm -rf $build' EXIT
+mkdir -p $app/Contents/MacOS
+cat >$app/Contents/Info.plist <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>local.rex-open</string>
+  <key>CFBundleName</key><string>Rex Open</string>
+  <key>CFBundleExecutable</key><string>rex-open</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSUIElement</key><true/>
+  <key>CFBundleDocumentTypes</key><array><dict>
+    <key>CFBundleTypeRole</key><string>Editor</string>
+    <key>LSHandlerRank</key><string>Alternate</string>
+    <key>LSItemContentTypes</key><array><string>public.item</string></array>
+  </dict></array>
+</dict></plist>
+EOF
+cat >$build/main.swift <<'EOF'
+import AppKit
+import UniformTypeIdentifiers
+
+let home = FileManager.default.homeDirectoryForCurrentUser
+let opener = home.appendingPathComponent(".local/bin/rex-tab").path
+let logFile = home.appendingPathComponent("Library/Logs/rex-open.log")
+
+func log(_ message: String) {
+  let line = Data("\(ISO8601DateFormatter().string(from: Date())) \(message)\n".utf8)
+  if let handle = try? FileHandle(forWritingTo: logFile) {
+    handle.seekToEndOfFile()
+    handle.write(line)
+    try? handle.close()
+  } else {
+    try? line.write(to: logFile)
+  }
+}
+
+/// `--default [BUNDLE_ID] EXT...`: makes the app (this one when no bundle ID) the default for each extension's type.
+/// An extension macOS has no type for gets a dynamic one, which can have a default too.
+func setDefault(_ arguments: [String]) -> Int32 {
+  var arguments = arguments
+  var app = Bundle.main.bundleURL
+  if let first = arguments.first, first.contains(".") {
+    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: first) else {
+      print("no app \(first)")
+      return 1
+    }
+    app = url
+    arguments.removeFirst()
+  }
+  var waiting = 0
+  var failed: [String] = []
+  for ext in arguments {
+    guard let type = UTType(filenameExtension: ext) else { continue }
+    waiting += 1
+    NSWorkspace.shared.setDefaultApplication(at: app, toOpen: type) { error in
+      DispatchQueue.main.async {
+        if error != nil { failed.append(ext) }
+        waiting -= 1
+      }
+    }
+  }
+  while waiting > 0 { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+  if !failed.isEmpty { print("not set: .\(failed.joined(separator: " ."))") }
+  return failed.isEmpty ? 0 : 1
+}
+
+final class Delegate: NSObject, NSApplicationDelegate {
+  func applicationDidFinishLaunching(_ notification: Notification) { quitSoon() }
+
+  func application(_ application: NSApplication, open urls: [URL]) {
+    for url in urls {
+      let process = Process()
+      process.executableURL = URL(fileURLWithPath: opener)
+      process.arguments = ["open", url.path]
+      let errors = Pipe()
+      process.standardError = errors
+      do {
+        try process.run()
+        process.waitUntilExit()
+        if process.terminationStatus != 0 {
+          let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+          log("rex-tab open \(url.path) failed (\(process.terminationStatus)): \(message)")
+        }
+      } catch {
+        log("cannot run \(opener): \(error.localizedDescription)")
+      }
+    }
+    quitSoon()
+  }
+
+  // Quits 3 s after the last open, or after launch when none came.
+  var generation = 0
+  func quitSoon() {
+    generation += 1
+    let mine = generation
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.generation == mine { NSApp.terminate(nil) } }
+  }
+}
+
+if CommandLine.arguments.dropFirst().first == "--default" {
+  exit(setDefault(Array(CommandLine.arguments.dropFirst(2))))
+}
+let delegate = Delegate()
+NSApplication.shared.delegate = delegate
+NSApplication.shared.setActivationPolicy(.accessory)
+NSApplication.shared.run()
+EOF
+swiftc -O -o $app/Contents/MacOS/rex-open $build/main.swift
+codesign -s - -f $app 2>/dev/null
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f $app
+# macOS sometimes refuses a change at first ("The file couldn't be opened"); a second try takes.
+$app/Contents/MacOS/rex-open --default $exts || $app/Contents/MacOS/rex-open --default $exts
+print "Rex Open.app opens: .${(j:, .:)exts}"

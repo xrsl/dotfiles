@@ -1,0 +1,56 @@
+// Zed settings
+//
+// For information on how to configure Zed, see the Zed
+// documentation: https://zed.dev/docs/configuring-zed
+//
+// To see all of Zed's default settings without changing your
+// custom settings, run `zed: open default settings` from the
+// command palette (cmd-shift-p / ctrl-shift-p)
+{
+  "terminal": {
+    "copy_on_select": true
+  },
+  "language_models": {
+    "llama.cpp": {
+      "api_url": "http://localhost:9931"
+    }
+  },
+  "buffer_font_family": "JetBrainsMono Nerd Font",
+  "icon_theme": {
+    "mode": "system",
+    "light": "Catppuccin Mocha",
+    "dark": "Catppuccin Mocha"
+  },
+  "auto_install_extensions": {
+    "just": true,
+    "cue": true,
+    "tombi": true,
+    "typst": true,
+    "dockerfile": true,
+    "env": true,
+    "basher": true,
+    "rumdl": true,
+    "codebook": true,
+    "catppuccin-icons": true,
+    "git-firefly": true
+  },
+  // Same type checker as liftroi-mcp (ty) instead of Zed's default basedpyright; Ruff stays on.
+  "languages": {
+    "Python": {
+      "language_servers": ["ty", "!basedpyright", "..."]
+    }
+  },
+  "ui_font_size": 16,
+  "buffer_font_size": 15,
+  "theme": {
+    "mode": "dark",
+    "light": "One Light",
+    "dark": "Catppuccin Mocha",
+  },
+  "context_servers": {
+    "posthog": {
+      "enabled": true,
+      "url": "https://mcp.posthog.com/mcp"
+    }
+  },
+}
