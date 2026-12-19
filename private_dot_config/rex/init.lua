@@ -54,3 +54,13 @@ rex.action{
   end,
 }
 rex.bind("cmd+shift+o", "open_path_in_fresh")
+
+-- plannotator-tui review actions (palette category "Annotate"). Only one key: ctrl+cmd+o
+-- reviews the focused agent's last reply and sends feedback back. File written by
+-- `plannotator-tui rex install`. bin is the mise shim, so version upgrades don't break the
+-- versioned path baked into that file; rerun install only when the plugin itself changes.
+require("plannotator.annotate").setup{
+  keys = false,
+  bin = os.getenv("HOME") .. "/.local/share/mise/shims/plannotator-tui",
+}
+rex.bind("ctrl+cmd+o", "annotate_last")
