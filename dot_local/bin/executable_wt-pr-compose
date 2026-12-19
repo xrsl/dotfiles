@@ -10,30 +10,36 @@ set -eu
 # Never open interactive pagers (e.g. PAGER=ov or git core.pager) on TTY output.
 export GH_PAGER=cat GIT_PAGER=cat PAGER=cat
 
+# Same visual vocabulary as `just ci` (.just/shared.just): cyan ◎, green ✓, yellow ▲, red ✗ to stderr.
+_ok()     { printf '\033[32m✓\033[0m \033[2m%s\033[0m\n' "$1" >&2; }
+_done()   { printf '\033[32m✓ %s\033[0m\n' "$1" >&2; }
+_not_ok() { printf '\033[31m✗ %s\033[0m\n' "$1" >&2; }
+_warn()   { printf '\033[33m▲ %s\033[0m\n' "$1" >&2; }
+_step()   { printf '\033[36m◎ %s\033[0m\n' "$1" >&2; }
+
 PLACEHOLDER_TITLE="Compose pull request"
 PLACEHOLDER_BODY="PR composition is in progress."
 MIN_BODY_CHARS=80
 
 draft=false
-case "${1-}" in
-    "") ;;
-    --draft) draft=true ;;
-    -h|--help)
-        echo "Usage: wt pr [--draft]"
-        echo "Commit, push, and compose a PR with the pr-composer skill."
-        exit 0
-        ;;
-    *)
-        echo "wt pr: unsupported argument: $1" >&2
-        echo "Usage: wt pr [--draft]" >&2
-        exit 2
-        ;;
-esac
-if [ "$#" -gt 1 ]; then
-    echo "wt pr: unexpected extra arguments after $1" >&2
-    echo "Usage: wt pr [--draft]" >&2
-    exit 2
-fi
+model=haiku
+for arg in "$@"; do
+    case "$arg" in
+        --draft) draft=true ;;
+        cc|ccb) export WT_LLM=$arg ;;
+        haiku|sonnet|opus) model=$arg ;;
+        -h|--help)
+            echo "Usage: wt pr [--draft] [cc|ccb] [haiku|sonnet|opus]"
+            echo "Commit, push, and compose a PR with the pr-composer skill."
+            exit 0
+            ;;
+        *)
+            echo "wt pr: unsupported argument: $arg" >&2
+            echo "Usage: wt pr [--draft] [cc|ccb] [haiku|sonnet|opus]" >&2
+            exit 2
+            ;;
+    esac
+done
 
 repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
@@ -51,20 +57,23 @@ fi
 
 # Close a PR we opened ourselves if we exit before composition is verified.
 created_pr=""
-composer_rc=""
 cleanup() {
     status=$?
-    [ -n "$composer_rc" ] && rm -f "$composer_rc"
     if [ "$status" -ne 0 ] && [ -n "$created_pr" ]; then
-        echo "wt pr: composition did not complete; closing placeholder PR #$created_pr" >&2
+        _warn "Composition did not complete; closing placeholder PR #$created_pr"
         gh pr close "$created_pr" >/dev/null 2>&1 ||
-            echo "wt pr: could not close PR #$created_pr; close it by hand" >&2
+            _not_ok "Could not close PR #$created_pr; close it by hand"
     fi
     exit $status
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+branch=$(git rev-parse --abbrev-ref HEAD)
+base=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')
+base=${base:-main}
+_step "Shipping PR for $branch → $base..."
 
 # --porcelain also reports untracked files, which `git diff` does not.
 if [ -n "$(git status --porcelain)" ]; then
@@ -73,15 +82,13 @@ fi
 
 subject=$(git log -1 --format=%s)
 if [ -z "$subject" ] || [ "$subject" = null ] || ! printf '%s\n' "$subject" | grep -Eq '^[[:alpha:]]+(\([^)]*\))?!?: .+'; then
-    echo "wt pr: refusing to push invalid commit subject: $subject" >&2
+    _not_ok "Refusing to push invalid commit subject: $subject"
     echo "Amend it to a Conventional Commit title, then rerun wt pr." >&2
     exit 1
 fi
 
-git push -u origin HEAD
-
-base=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')
-base=${base:-main}
+git push -u origin HEAD --quiet
+_ok "Pushed $branch"
 
 # `gh pr view` also finds a closed PR for the branch; only an open one counts.
 existing=$(gh pr view --json number,state --jq 'select(.state == "OPEN") | .number' 2>/dev/null || true)
@@ -89,7 +96,7 @@ if [ -n "$existing" ]; then
     pr_number=$existing
 else
     if [ -z "$(git log --oneline "origin/$base..HEAD")" ]; then
-        echo "wt pr: no commits ahead of origin/$base; nothing to open a PR for" >&2
+        _not_ok "No commits ahead of origin/$base; nothing to open a PR for"
         exit 1
     fi
     pr_url=$(gh pr create \
@@ -97,80 +104,178 @@ else
         --base "$base" \
         --title "$PLACEHOLDER_TITLE" \
         --body "$PLACEHOLDER_BODY")
-    printf '%s\n' "$pr_url"
     pr_number=${pr_url##*/}
     created_pr=$pr_number
+    _ok "Opened draft PR #$pr_number"
 fi
 
-prompt="Compose and apply pull request #$pr_number for the current branch. Follow the pr-composer instructions in the system prompt exactly. Rewrite both the title and the body; the placeholder title and body must not survive. Check for related issues using the branch name, commit messages, and \`gh issue list --state open --limit 20\`, inspecting candidates with \`gh issue view <n>\`; add \`Closes #<n>\` on its own line for any issue this PR resolves (\`Refs #<n>\` if only related), and if a resolved issue links a Linear ticket (e.g. \`**Linear:** [LROI-7](...)\`), also add \`Fixes <LINEAR-ID>\`. Finish only after the title and body are verified. Write the --body-file under /tmp. Run exactly one gh/git command per Bash call: no cd, pipes, ;, && or other tools such as sed/head/grep (use Read for files). Do not change repository files or commits. Your only job is the title and body: do not run, watch, wait for, or report on CI checks or workflow runs."
+prompt="Compose and apply pull request #$pr_number for the current branch. Follow the pr-composer instructions in the system prompt exactly. Rewrite both the title and the body; the placeholder title and body must not survive. Check for related issues using the branch name, commit messages, and \`gh issue list --state open --limit 20\`, inspecting candidates with \`gh issue view <n>\`; add \`Closes #<n>\` on its own line for any issue this PR resolves (\`Refs #<n>\` if only related), and if a resolved issue links a Linear ticket (e.g. \`**Linear:** [LROI-7](...)\`), also add \`Fixes <LINEAR-ID>\`. Write the --body-file under /tmp and apply with \`gh pr edit $pr_number\`; do not run a redundant verification \`gh pr view\` afterward. Run exactly one gh/git command per Bash call: no cd, pipes, ;, && or other tools such as sed/head/grep (use Read for files). Do not change repository files or commits. Your only job is the title and body: do not run, watch, wait for, or report on CI checks or workflow runs."
 
 skill_instructions=$(cat "$resolved_skill")
-composer_rc=$(mktemp -t wt-pr-compose-rc.XXXXXX)
 
-# Stream tool calls and timing live so the terminal never sits silent during composition.
-stream_filter='
-  if .type == "assistant" then
-    (.message.content[]? | select(.type == "tool_use") |
-      if .name == "Bash" then "  · " + (.input.command // "")
-      elif .input.file_path then "  · " + .name + " " + .input.file_path
-      else "  · " + .name
-      end)
-  elif .type == "result" then
-    if .is_error then "✗ " + (.result // "composer error")
-    else "✓ Composed in " + ((.duration_ms / 100 | round / 10) | tostring) + "s"
-    end
-  else empty
-  end
-'
-
-# Isolated one-shot session: inline SKILL.md and disable user/project settings,
-# slash commands, and MCP servers so plugins, hooks, statusLine, and outputStyle
-# never load. stdin is /dev/null because `wt` leaves it an open pipe.
+# Isolated one-shot session with a live `just ci`-style Fira Code spinner on stderr
+# showing the current tool call and elapsed seconds in place.
 compose() {
-    rm -f "$composer_rc"
-    { env -u CLAUDE_CODE_USE_BEDROCK -u ANTHROPIC_MODEL -u ANTHROPIC_DEFAULT_HAIKU_MODEL \
-        -u ANTHROPIC_DEFAULT_SONNET_MODEL -u ANTHROPIC_DEFAULT_OPUS_MODEL \
-        CLAUDECODE= claude -p "$prompt" "$@" \
-        --effort=medium \
-        --output-format=stream-json \
-        --verbose \
-        --no-session-persistence \
-        --permission-mode=dontAsk \
-        --setting-sources='' \
-        --disable-slash-commands \
-        --strict-mcp-config \
-        --append-system-prompt "$skill_instructions" \
-        --disallowedTools \
-        'Bash(gh pr checks *)' \
-        'Bash(gh run *)' \
-        'Bash(gh pr merge *)' \
-        --allowedTools \
-        'Bash(gh pr *)' \
-        'Bash(gh issue list *)' \
-        'Bash(gh label list *)' \
-        'Bash(gh issue view *)' \
-        'Bash(git branch *)' \
-        'Bash(git diff *)' \
-        'Bash(git log *)' \
-        'Bash(git status *)' \
-        Read \
-        'Edit(//tmp/**)' </dev/null || echo "$?" >"$composer_rc"; } |
-        jq --unbuffered -Rr 'fromjson? // empty' |
-        jq --unbuffered -r "$stream_filter"
-    [ ! -f "$composer_rc" ] || return "$(cat "$composer_rc")"
+    label=$1
+    shift
+    WT_LABEL="$label" WT_DONE="Composed PR #$pr_number" \
+        python3 - "$prompt" "$skill_instructions" "$@" <<'PY'
+import json, os, shutil, subprocess, sys, threading, time
+
+prompt, skill, *extra = sys.argv[1:]
+label, done = os.environ["WT_LABEL"], os.environ["WT_DONE"]
+err = sys.stderr
+tty = err.isatty() and not os.environ.get("CI")
+
+env = os.environ.copy()
+for k in (
+    "CLAUDE_CODE_USE_BEDROCK",
+    "ANTHROPIC_MODEL",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL",
+):
+    env.pop(k, None)
+env["CLAUDECODE"] = ""
+
+cmd = [
+    shutil.which("claude") or "claude",
+    "-p", prompt,
+    *extra,
+    "--effort=medium",
+    "--output-format=stream-json",
+    "--verbose",
+    "--no-session-persistence",
+    "--permission-mode=dontAsk",
+    "--setting-sources=",
+    "--disable-slash-commands",
+    "--strict-mcp-config",
+    "--append-system-prompt", skill,
+    "--disallowedTools",
+    "Bash(gh pr checks *)",
+    "Bash(gh run *)",
+    "Bash(gh pr merge *)",
+    "--allowedTools",
+    "Bash(gh pr *)",
+    "Bash(gh issue list *)",
+    "Bash(gh label list *)",
+    "Bash(gh issue view *)",
+    "Bash(git branch *)",
+    "Bash(git diff *)",
+    "Bash(git log *)",
+    "Bash(git status *)",
+    "Read",
+    "Edit(//tmp/**)",
+    "Write(//tmp/**)",
+]
+
+detail = ""
+error_text = ""
+lock = threading.Lock()
+stderr_buf = []
+
+proc = subprocess.Popen(
+    cmd,
+    stdin=subprocess.DEVNULL,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+    text=True,
+    env=env,
+)
+
+def read_stdout():
+    global detail, error_text
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        t = ev.get("type")
+        if t == "assistant":
+            for block in ev.get("message", {}).get("content", []):
+                if block.get("type") == "tool_use":
+                    name = block.get("name", "")
+                    inp = block.get("input") or {}
+                    if name == "Bash":
+                        step = inp.get("command", "")
+                    elif inp.get("file_path"):
+                        step = f"{name} {os.path.basename(inp['file_path'])}"
+                    else:
+                        step = name
+                    with lock:
+                        detail = step
+        elif t == "result" and ev.get("is_error"):
+            with lock:
+                error_text = ev.get("result") or ""
+
+def read_stderr():
+    assert proc.stderr is not None
+    stderr_buf.append(proc.stderr.read())
+
+t_out = threading.Thread(target=read_stdout, daemon=True)
+t_err = threading.Thread(target=read_stderr, daemon=True)
+t_out.start()
+t_err.start()
+
+start = time.monotonic()
+frames = "\uee06\uee07\uee08\uee09\uee0a\uee0b"
+i = 0
+try:
+    if tty:
+        while proc.poll() is None:
+            with lock:
+                d = detail
+            elapsed = f"{int(time.monotonic() - start)}s"
+            cols = shutil.get_terminal_size((100, 24)).columns
+            text = f"{label} · {d}" if d else label
+            max_text = max(20, cols - len(elapsed) - 5)
+            if len(text) > max_text:
+                text = text[: max_text - 1] + "…"
+            err.write(f"\r\033[1;32m{frames[i % 6]}\033[0m \033[2m{text} {elapsed}\033[0m\033[K")
+            err.flush()
+            i += 1
+            time.sleep(0.15)
+        err.write("\r\033[K")
+    else:
+        err.write(f"\033[36m◎\033[0m {label}\n")
+    err.flush()
+    rc = proc.wait()
+    t_out.join(timeout=2)
+    t_err.join(timeout=2)
+except KeyboardInterrupt:
+    proc.kill()
+    if tty:
+        err.write("\r\033[K")
+    sys.exit(130)
+
+took = int(time.monotonic() - start)
+if rc:
+    msg = error_text or "".join(stderr_buf).strip()
+    if msg:
+        err.write(msg + "\n")
+    err.write(f"\033[31m✗\033[0m {label} \033[2m· failed after {took}s\033[0m\n")
+    sys.exit(rc if rc > 0 else 128 - rc)
+
+err.write(f"\033[32m✓\033[0m \033[2m{done} in {took}s\033[0m\n")
+PY
 }
+
+case "$model" in
+    haiku)  cc_model=claude-haiku-5-5 ;;
+    sonnet) cc_model=claude-sonnet-5-5 ;;
+    opus)   cc_model=claude-opus-5-5 ;;
+esac
 
 # WT_LLM=ccb goes straight to Bedrock; otherwise CC first, falling back to Bedrock (ccb).
 if [ "${WT_LLM:-cc}" = ccb ]; then
-    echo "◎ Composing PR #$pr_number (ccb / Bedrock haiku)..."
-    compose --settings="$HOME/.claude/settings.bedrock.json" --model=haiku
+    compose "Composing PR #$pr_number (ccb / $model)" --settings="$HOME/.claude/settings.bedrock.json" --model="$model"
 else
-    echo "◎ Composing PR #$pr_number (cc / haiku)..."
     rc=0
-    compose --model=claude-haiku-5-5 || rc=$?
+    compose "Composing PR #$pr_number (cc / $model)" --model="$cc_model" || rc=$?
     if [ "$rc" -ne 0 ]; then
-        echo "wt pr: composer session exited $rc; retrying on Bedrock (ccb / haiku)" >&2
-        compose --settings="$HOME/.claude/settings.bedrock.json" --model=haiku
+        _warn "cc exited $rc; retrying on Bedrock (ccb / $model)"
+        compose "Composing PR #$pr_number (ccb / $model)" --settings="$HOME/.claude/settings.bedrock.json" --model="$model"
     fi
 fi
 
@@ -231,10 +336,12 @@ if ! printf '%s\n' "$current" | grep -qx "$want"; then
 fi
 
 if [ "$draft" = false ] && [ "$is_draft" = true ]; then
-    gh pr ready "$pr_number"
+    gh pr ready "$pr_number" >/dev/null
+    _ok "Marked PR #$pr_number ready"
 fi
 
 # Composition succeeded: disarm the placeholder cleanup.
 created_pr=""
 
-printf '%s\n' "$pr_url"
+_done "PR #$pr_number · $title ($want)"
+printf '\033[36m↗\033[0m \033[2m%s\033[0m\n' "$pr_url"
