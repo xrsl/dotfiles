@@ -34,7 +34,9 @@
   "git_panel": {
     "dock": "left",
     "file_icons": true,
-    "show_count_badge": true
+    "show_count_badge": true,
+    // Clicking a file shows only that file's diff, not the whole Project Diff.
+    "entry_primary_click_action": "file_diff"
   },
   "auto_install_extensions": {
     "just": true,
