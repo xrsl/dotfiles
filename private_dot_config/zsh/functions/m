@@ -22,7 +22,9 @@ case ${1:-} in
            (if any(.short, .backends[]; IN($inst[])) then "●" else " " end), .short, .description // "-"] ]
       | sort_by(.[0], .[2])[] | .[1:] | @tsv')
     [[ -n $rows ]] || { print -u2 "m q: no registry tool mentions all of: $*"; return 1 }
-    column -t -s $'\t' <<<$rows | cut -c1-${COLUMNS:-200}
+    rows=$(column -t -s $'\t' <<<$rows)
+    # one line per tool on a terminal; full descriptions when piped (m q git | grep …)
+    if [[ -t 1 ]] && (( COLUMNS > 0 )); then cut -c1-$COLUMNS <<<$rows; else print -r -- $rows; fi
     return ;;
   x) shift
     # m x tool[@ver] args… → mise x tool@latest -- tool args… (uvx for mise: runs without touching config; the next m up prunes it)
