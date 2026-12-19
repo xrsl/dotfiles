@@ -7,6 +7,8 @@
 // custom settings, run `zed: open default settings` from the
 // command palette (cmd-shift-p / ctrl-shift-p)
 {
+  "cli_default_open_behavior": "new_window",
+  "base_keymap": "VSCode",
   "terminal": {
     "copy_on_select": true
   },
@@ -18,8 +20,11 @@
   "buffer_font_family": "JetBrainsMono Nerd Font",
   "icon_theme": {
     "mode": "system",
-    "light": "Catppuccin Mocha",
-    "dark": "Catppuccin Mocha"
+    "light": "Material Icon Theme",
+    "dark": "Material Icon Theme"
+  },
+  "project_panel": {
+    "dock": "left"
   },
   "auto_install_extensions": {
     "just": true,
@@ -31,7 +36,7 @@
     "basher": true,
     "rumdl": true,
     "codebook": true,
-    "catppuccin-icons": true,
+    "material-icon-theme": true,
     "git-firefly": true
   },
   // Same type checker as liftroi-mcp (ty) instead of Zed's default basedpyright; Ruff stays on.

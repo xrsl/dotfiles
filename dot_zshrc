@@ -227,7 +227,7 @@ precmd_functions+=(precmd_herdr_tab_branch)
 # One file per function, loaded on first call; each file starts with its usage notes.
 #   VMs & hosts   vmu vmd [name=ubuntu] rh (aliases: vml vm kill-ssh-in)
 #   git & review  h hl hpr eh
-#   editors       vsc vscd
+#   editors       vsc vscd zed
 #   GitHub        pr
 #   worktrunk     wtn wtc wtcp wtm wtcm wtcmp
 #   mise & just   m
