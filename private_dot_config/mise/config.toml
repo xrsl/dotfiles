@@ -117,6 +117,7 @@ gitleaks = "latest"
 "aqua:runkids/skillshare" = "latest"
 "npm:@el4cteo/fast-anything" = "latest"
 "github:vercel-labs/fx" = "latest"
+"github:jesusoterogomez/rexmd" = { version = "latest", os = ["macos"] }  # Markdown viewer in a Rex split
 antigravity-cli = "latest"
 
 [env]
