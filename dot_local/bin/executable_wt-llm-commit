@@ -2,22 +2,22 @@
 set -eu
 
 # worktrunk [commit.generation] command: prompt on stdin, message on stdout.
-# WT_LLM picks the backend (default claude, retried on Bedrock as ccb when the
+# WT_LLM picks the backend (default cc, retried on Bedrock as ccb when the
 # Anthropic login fails, e.g. out of usage); every backend gets the same
 # Conventional Commit check, so a bad subject fails here, not at `wt pr`.
 
-llm=${WT_LLM:-claude}
+llm=${WT_LLM:-cc}
 case $llm in
-    claude|ccb|cx|oc|co|pi) ;;
+    cc|ccb|cx|oc|co|pi) ;;
     *)
-        echo "wt commit: unknown WT_LLM=$llm (claude|ccb|cx|oc|co|pi)" >&2
+        echo "wt commit: unknown WT_LLM=$llm (cc|ccb|cx|oc|co|pi)" >&2
         exit 2 ;;
 esac
 # Read once: the Bedrock retry needs the prompt again.
 prompt=$(cat)
 
 # One-shot claude: no tools, settings, skills, system prompt or transcript. The ccb shell's
-# Bedrock env is dropped, so claude is the Anthropic login, never an AWS profile the SAML
+# Bedrock env is dropped, so cc is the Anthropic login, never an AWS profile the SAML
 # role may not call; ccb reaches Bedrock only through its own settings file.
 claude_p() {
     printf '%s\n' "$prompt" |
@@ -33,8 +33,8 @@ claude_p() {
 
 generate() {
     case $1 in
-        claude) claude_p --model=claude-haiku-5-5 ;;
-        ccb) claude_p --settings="$HOME/.claude/settings.bedrock.json" --model=sonnet ;;
+        cc) claude_p --model=claude-haiku-5-5 ;;
+        ccb) claude_p --settings="$HOME/.claude/settings.bedrock.json" --model=haiku ;;
         cx)
             printf '%s\n' "$prompt" |
                 codex exec -m gpt-5.1-codex-mini -c model_reasoning_effort='low' -c system_prompt='' --sandbox=read-only --json - |
@@ -61,8 +61,8 @@ invalid() {
 }
 
 if ! attempt "$llm"; then
-    [ "$llm" = claude ] || invalid
-    echo "wt commit: claude failed; retrying on Bedrock (ccb)" >&2
+    [ "$llm" = cc ] || invalid
+    echo "wt commit: cc failed; retrying on Bedrock (ccb)" >&2
     llm=ccb
     attempt ccb || invalid
 fi

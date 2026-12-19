@@ -6,6 +6,9 @@ export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 # re-adds them for login shells, after macOS's path_helper has reordered PATH.
 typeset -U path PATH
 path=("$HOME/.local/bin" "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims" $path)
+# Drop literal-tilde entries (a stale "~/.dotnet/tools" arrives inherited); only a
+# shell expands "~", so tools that read PATH directly refuse or misresolve them.
+path=(${path:#\~*})
 
 # Prefer the 1Password SSH agent on the macOS host. Inside a VM / ssh session,
 # leave the forwarded agent socket ($SSH_AUTH_SOCK) untouched. Keying on

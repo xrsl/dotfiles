@@ -7,6 +7,9 @@ set -eu
 # Failure policy: any PR this script opens is closed again if composition does
 # not finish cleanly, so a failed run never leaves a placeholder PR behind.
 
+# Never open interactive pagers (e.g. PAGER=ov or git core.pager) on TTY output.
+export GH_PAGER=cat GIT_PAGER=cat PAGER=cat
+
 PLACEHOLDER_TITLE="Compose pull request"
 PLACEHOLDER_BODY="PR composition is in progress."
 MIN_BODY_CHARS=80
@@ -37,15 +40,21 @@ cd "$repo_root"
 
 skill_path=.claude/skills/pr-composer/SKILL.md
 global_skill_path="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/pr-composer/SKILL.md"
-if [ ! -f "$skill_path" ] && [ ! -f "$global_skill_path" ]; then
+if [ -f "$skill_path" ]; then
+    resolved_skill=$skill_path
+elif [ -f "$global_skill_path" ]; then
+    resolved_skill=$global_skill_path
+else
     echo "wt pr: $skill_path (or $global_skill_path) is required" >&2
     exit 1
 fi
 
 # Close a PR we opened ourselves if we exit before composition is verified.
 created_pr=""
+composer_rc=""
 cleanup() {
     status=$?
+    [ -n "$composer_rc" ] && rm -f "$composer_rc"
     if [ "$status" -ne 0 ] && [ -n "$created_pr" ]; then
         echo "wt pr: composition did not complete; closing placeholder PR #$created_pr" >&2
         gh pr close "$created_pr" >/dev/null 2>&1 ||
@@ -75,36 +84,62 @@ base=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | s
 base=${base:-main}
 
 # `gh pr view` also finds a closed PR for the branch; only an open one counts.
-if [ "$(gh pr view --json state --jq .state 2>/dev/null)" != OPEN ]; then
+existing=$(gh pr view --json number,state --jq 'select(.state == "OPEN") | .number' 2>/dev/null || true)
+if [ -n "$existing" ]; then
+    pr_number=$existing
+else
     if [ -z "$(git log --oneline "origin/$base..HEAD")" ]; then
         echo "wt pr: no commits ahead of origin/$base; nothing to open a PR for" >&2
         exit 1
     fi
-    gh pr create \
+    pr_url=$(gh pr create \
         --draft \
         --base "$base" \
         --title "$PLACEHOLDER_TITLE" \
-        --body "$PLACEHOLDER_BODY"
-    created_pr=$(gh pr view --json number --jq .number)
+        --body "$PLACEHOLDER_BODY")
+    printf '%s\n' "$pr_url"
+    pr_number=${pr_url##*/}
+    created_pr=$pr_number
 fi
 
-prompt='/pr-composer Compose and apply the pull request for the current branch. Follow the repository skill exactly. Rewrite both the title and the body; the placeholder title and body must not survive. If the PR resolves an issue, the body must contain a `Closes #<n>` line for it. Finish only after the title and body are verified. Write the --body-file under /tmp. Run exactly one gh/git command per Bash call: no cd, pipes, ;, && or other tools such as sed/head/grep (use Read for files). Do not change repository files or commits. Your only job is the title and body: do not run, watch, wait for, or report on CI checks or workflow runs.'
+prompt="Compose and apply pull request #$pr_number for the current branch. Follow the pr-composer instructions in the system prompt exactly. Rewrite both the title and the body; the placeholder title and body must not survive. Check for related issues using the branch name, commit messages, and \`gh issue list --state open --limit 20\`, inspecting candidates with \`gh issue view <n>\`; add \`Closes #<n>\` on its own line for any issue this PR resolves (\`Refs #<n>\` if only related), and if a resolved issue links a Linear ticket (e.g. \`**Linear:** [LROI-7](...)\`), also add \`Fixes <LINEAR-ID>\`. Finish only after the title and body are verified. Write the --body-file under /tmp. Run exactly one gh/git command per Bash call: no cd, pipes, ;, && or other tools such as sed/head/grep (use Read for files). Do not change repository files or commits. Your only job is the title and body: do not run, watch, wait for, or report on CI checks or workflow runs."
 
-composer_log=$(mktemp -t wt-pr-compose.XXXXXX)
-composer_rc="$composer_log.rc"
-cleanup_log() { rm -f "$composer_log" "$composer_rc"; }
+skill_instructions=$(cat "$resolved_skill")
+composer_rc=$(mktemp -t wt-pr-compose-rc.XXXXXX)
 
-# `user` matters: the skill usually lives in ~/.claude/skills, and omitting it
-# leaves the session without /pr-composer in any repo without a vendored copy.
-# stdin is /dev/null: under `wt` it is an open pipe, and claude -p blocks
-# reading it forever before doing any work.
-# Piping to tee hides claude's exit status from `set -e`, so stash it in a file.
+# Stream tool calls and timing live so the terminal never sits silent during composition.
+stream_filter='
+  if .type == "assistant" then
+    (.message.content[]? | select(.type == "tool_use") |
+      if .name == "Bash" then "  · " + (.input.command // "")
+      elif .input.file_path then "  · " + .name + " " + .input.file_path
+      else "  · " + .name
+      end)
+  elif .type == "result" then
+    if .is_error then "✗ " + (.result // "composer error")
+    else "✓ Composed in " + ((.duration_ms / 100 | round / 10) | tostring) + "s"
+    end
+  else empty
+  end
+'
+
+# Isolated one-shot session: inline SKILL.md and disable user/project settings,
+# slash commands, and MCP servers so plugins, hooks, statusLine, and outputStyle
+# never load. stdin is /dev/null because `wt` leaves it an open pipe.
 compose() {
     rm -f "$composer_rc"
-    { claude -p "$prompt" "$@" \
+    { env -u CLAUDE_CODE_USE_BEDROCK -u ANTHROPIC_MODEL -u ANTHROPIC_DEFAULT_HAIKU_MODEL \
+        -u ANTHROPIC_DEFAULT_SONNET_MODEL -u ANTHROPIC_DEFAULT_OPUS_MODEL \
+        CLAUDECODE= claude -p "$prompt" "$@" \
+        --effort=medium \
+        --output-format=stream-json \
+        --verbose \
         --no-session-persistence \
         --permission-mode=dontAsk \
-        --setting-sources=user,project \
+        --setting-sources='' \
+        --disable-slash-commands \
+        --strict-mcp-config \
+        --append-system-prompt "$skill_instructions" \
         --disallowedTools \
         'Bash(gh pr checks *)' \
         'Bash(gh run *)' \
@@ -119,34 +154,32 @@ compose() {
         'Bash(git log *)' \
         'Bash(git status *)' \
         Read \
-        'Edit(//tmp/**)' </dev/null 2>&1 || echo "$?" >"$composer_rc"; } | tee "$composer_log"
+        'Edit(//tmp/**)' </dev/null || echo "$?" >"$composer_rc"; } |
+        jq --unbuffered -Rr 'fromjson? // empty' |
+        jq --unbuffered -r "$stream_filter"
+    [ ! -f "$composer_rc" ] || return "$(cat "$composer_rc")"
 }
 
-# Anthropic login first; if it fails (e.g. out of usage), the same session on Bedrock (ccb).
-compose --model=claude-haiku-5-5
-if [ -f "$composer_rc" ]; then
-    echo "wt pr: composer session exited $(cat "$composer_rc"); retrying on Bedrock (ccb)" >&2
-    compose --settings="$HOME/.claude/settings.bedrock.json" --model=sonnet
+# WT_LLM=ccb goes straight to Bedrock; otherwise CC first, falling back to Bedrock (ccb).
+if [ "${WT_LLM:-cc}" = ccb ]; then
+    echo "◎ Composing PR #$pr_number (ccb / Bedrock haiku)..."
+    compose --settings="$HOME/.claude/settings.bedrock.json" --model=haiku
+else
+    echo "◎ Composing PR #$pr_number (cc / haiku)..."
+    rc=0
+    compose --model=claude-haiku-5-5 || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "wt pr: composer session exited $rc; retrying on Bedrock (ccb / haiku)" >&2
+        compose --settings="$HOME/.claude/settings.bedrock.json" --model=haiku
+    fi
 fi
 
-if [ -f "$composer_rc" ]; then
-    echo "wt pr: composer session exited $(cat "$composer_rc")" >&2
-    cleanup_log
-    exit 1
-fi
-
-# Without this the only symptom is a surviving placeholder title, which blames
-# the composer's output rather than the skill never having loaded at all.
-if grep -q 'Unknown command: /pr-composer' "$composer_log"; then
-    echo "wt pr: the composer session could not load the pr-composer skill" >&2
-    echo "Looked for it in .claude/skills and ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" >&2
-    cleanup_log
-    exit 1
-fi
-cleanup_log
-
-title=$(gh pr view --json title --jq .title)
-body=$(gh pr view --json body --jq '.body // ""')
+pr_json=$(gh pr view "$pr_number" --json title,body,labels,isDraft,url)
+title=$(printf '%s' "$pr_json" | jq -r .title)
+body=$(printf '%s' "$pr_json" | jq -r '.body // ""')
+current=$(printf '%s' "$pr_json" | jq -r '.labels[].name')
+is_draft=$(printf '%s' "$pr_json" | jq -r .isDraft)
+pr_url=$(printf '%s' "$pr_json" | jq -r .url)
 
 if ! printf '%s\n' "$title" | grep -Eq '^[A-Za-z]+(\([^)]*\))?!?: .+'; then
     echo "wt pr: composer left an invalid title: $title" >&2
@@ -187,22 +220,21 @@ if [ -z "$want" ]; then
     exit 1
 fi
 
-current=$(gh pr view --json labels --jq '.labels[].name')
 for stale in enhancement bug documentation chore ci; do
     [ "$stale" = "$want" ] && continue
     if printf '%s\n' "$current" | grep -qx "$stale"; then
-        gh pr edit --remove-label "$stale" >/dev/null
+        gh pr edit "$pr_number" --remove-label "$stale" >/dev/null
     fi
 done
 if ! printf '%s\n' "$current" | grep -qx "$want"; then
-    gh pr edit --add-label "$want" >/dev/null
+    gh pr edit "$pr_number" --add-label "$want" >/dev/null
 fi
 
-if [ "$draft" = false ] && [ "$(gh pr view --json isDraft --jq .isDraft)" = true ]; then
-    gh pr ready
+if [ "$draft" = false ] && [ "$is_draft" = true ]; then
+    gh pr ready "$pr_number"
 fi
 
 # Composition succeeded: disarm the placeholder cleanup.
 created_pr=""
 
-gh pr view --json url --jq .url
+printf '%s\n' "$pr_url"
