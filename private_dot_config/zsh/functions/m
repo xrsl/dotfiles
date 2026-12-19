@@ -3,28 +3,100 @@
 #   m add tool… [mac|linux|linux/x64]    add to the global config (OS words gate it to those machines)
 #   m rm tool…                           remove everywhere, no leftovers
 #   m x tool[@ver] args…                 run once without touching config
-#   m q word…                            find registry tools whose name, backend or description has every word
+#   m q word…                            find tools whose name, backend or description has every word (registry, then GitHub)
 # Anything else goes to mise itself (m ls, m outdated, m shell…); a function, not a script, so `m shell` can change this shell.
 emulate -L zsh
 case ${1:-} in
   up|upgrade|add|rm) ;;  # the strict-mode block below
   q) shift
-    # m q word… → registry tools whose name, backend or description contains every word, name hits first; ● = installed.
+    # m q word… → tools whose name, backend or description contains every word, name hits first, as a table:
+    #   ✓ (installed) · TOOL (bare name) · CMD (m ls if installed, else m add) · BACKEND (what mise installs from;
+    #   cmd+click opens that source page) · VERSION (installed, else latest) · DESCRIPTION
+    # CMD + BACKEND is a working command on every row (m ls takes a backend id too, see ls below).
     # `mise search` matches names only, and fuzzily (pager → pachanger).
-    # Backends count without their prefix, so git doesn't match every github: tool. Not in the registry? m x github:owner/repo still runs it.
+    # Backends count without their prefix, so git doesn't match every github: tool.
     (( $# )) || { print -u2 'usage: m q word…'; return 1 }
-    local rows=$(mise registry --json --hide-aliased | jq -r --arg q "${(L)*}" --argjson inst "$(mise ls --installed --json | jq -c keys)" '
+    local reg=$(mise registry --json --hide-aliased)
+    # installed tool (lowercase, as the config names it) → active version
+    local inst=$(mise ls --installed --json | jq -c 'with_entries(.key |= ascii_downcase | .value |= ((map(select(.active)) + .)[0].version))')
+    # backend id → its source page: GitHub for github/aqua/ubi and owner/repo plugins, else the package registry
+    local url='def url: (sub("\\[.*"; "") | capture("^(?<k>[^:]+):(?<p>.*)$")) as {k: $k, p: $p}
+      | if $k | IN("github", "aqua", "ubi") then "https://github.com/" + ($p | split("/")[:2] | join("/"))
+        elif $k == "gitlab" then "https://gitlab.com/" + $p
+        elif $k == "npm" then "https://www.npmjs.com/package/" + $p
+        elif $k == "cargo" then (if $p | test("^https?://") then $p else "https://crates.io/crates/" + $p end)
+        elif $k == "go" then "https://pkg.go.dev/" + $p
+        elif $k | IN("pipx", "pypi") then "https://pypi.org/project/" + $p
+        elif $k == "gem" then "https://rubygems.org/gems/" + $p
+        elif $k == "core" then "https://mise.jdx.dev/lang/" + $p + ".html"
+        elif $p | test("^https?://") then $p
+        elif $p | test("^[^/]+/[^/]+$") then "https://github.com/" + $p
+        else "-" end;'
+    # rows: rank (0 name hit, 1 description hit, 2 GitHub) · y/n installed · tool · backend · url · version · description · stars
+    # backend: the one the config names when installed that way, else the registry's first (the one mise picks)
+    # ("-" for empty: zsh's tab split would drop an empty field)
+    local rows=$(jq -r --arg q "${(L)*}" --argjson inst $inst "$url"'
       ($q | split(" ")) as $w
       | [ .[] | ([.short, (.backends[] | sub("^[^:]+:"; ""))] | join(" ") | ascii_downcase) as $n
         | ($n + " " + (.description // "" | ascii_downcase)) as $all
         | select(all($w[]; . as $x | $all | contains($x)))
-        | [(if all($w[]; . as $x | $n | contains($x)) then 0 else 1 end),
-           (if any(.short, .backends[]; IN($inst[])) then "●" else " " end), .short, .description // "-"] ]
-      | sort_by(.[0], .[2])[] | .[1:] | @tsv')
-    [[ -n $rows ]] || { print -u2 "m q: no registry tool mentions all of: $*"; return 1 }
-    rows=$(column -t -s $'\t' <<<$rows)
-    # one line per tool on a terminal; full descriptions when piped (m q git | grep …)
-    if [[ -t 1 ]] && (( COLUMNS > 0 )); then cut -c1-$COLUMNS <<<$rows; else print -r -- $rows; fi
+        | ([.short, .backends[]] | map(select(ascii_downcase | in($inst))) | first) as $k
+        | (if $k and ($k | contains(":")) then $k else .backends[0] end) as $b
+        | [(if all($w[]; . as $x | $n | contains($x)) then 0 else 1 end), (if $k then "y" else "n" end), .short,
+           $b, ($b | url), (if $k then $inst[$k | ascii_downcase] else "-" end), .description // "-", "-"] ]
+      | sort_by(.[0], .[2])[] | @tsv' <<<$reg)
+    # No registry name hit: also GitHub repos with the words in their name whose latest release ships a macOS or Linux binary
+    # (what github:owner/repo installs; a bare release is usually a library), most stars first, minus repos the registry covers.
+    # Skipped quietly when gh is offline or not logged in.
+    if [[ $'\n'$rows != *$'\n'0$'\t'* ]]; then
+      local gh=$(gh api graphql -f q="$* in:name" -f query='query($q:String!){ search(query:$q,type:REPOSITORY,first:30){
+          nodes{ ... on Repository { nameWithOwner url description stargazerCount
+            latestRelease { tagName releaseAssets(first:50){ nodes{ name } } } } } } }' 2>/dev/null |
+        jq -r --argjson inst $inst --argjson known "$(jq -c '[.[].backends[] | sub("^[^:]+:"; "") | ascii_downcase]' <<<$reg)" '
+          [ .data.search.nodes[]? | select(.latestRelease)
+            | select(any(.latestRelease.releaseAssets.nodes[].name; test("darwin|macos|apple|linux"; "i")))
+            | select(.nameWithOwner | ascii_downcase | IN($known[]) | not) ]
+          | sort_by(-.stargazerCount)[] | ("github:" + .nameWithOwner) as $id | $inst[$id | ascii_downcase] as $v
+          | [2, (if $v then "y" else "n" end), (.nameWithOwner | split("/")[1]), $id, .url, $v // .latestRelease.tagName,
+             .description // "-", .stargazerCount] | @tsv')
+      rows=${rows:+$rows$'\n'}$gh
+    fi
+    [[ -n $rows ]] || { print -u2 "m q: no registry tool or GitHub release mentions all of: $*"; return 1 }
+    local -a lines=(${(f)rows}) f
+    # latest version of the registry tools you don't have, in parallel (cached by mise after the first look).
+    # One line per tool: parallel jobs can interleave lines, never split one.
+    local -A latest
+    local l need=(${(f)"$(awk -F'\t' '$2 == "n" && $6 == "-" { print $3 }' <<<$rows)"})
+    (( $#need )) && for l in ${(f)"$(print -l $need | xargs -P8 -I{} sh -c 'v=$(mise latest "$1" 2>/dev/null); printf "%s\t%s\n" "$1" "${v:--}"' _ {})"}; do
+      latest[${l%%$'\t'*}]=${l#*$'\t'}
+    done
+    # widths from the plain text, so colour and links can't skew the columns
+    # STARS only when GitHub rows are listed (registry tools are curated; stars help judge an unvetted repo)
+    local c t b v d tty=0 w1=4 w2=5 w3=7 w4=7 w5=0
+    [[ -t 1 ]] && tty=1
+    [[ -n $gh ]] && w5=5
+    for l in $lines; do f=(${(ps:\t:)l}); v=${f[6]:#-}; v=${v:-${latest[$f[3]]:--}}
+      (( ${#f[3]} > w1 )) && w1=${#f[3]}; (( ${#f[4]} > w3 )) && w3=${#f[4]}; (( ${#v} > w4 )) && w4=${#v}
+      (( w5 && ${#f[8]} > w5 )) && w5=${#f[8]}
+    done
+    local dw=$(( tty && COLUMNS > 0 ? COLUMNS - 3 - w1 - w2 - w3 - w4 - 8 - (w5 ? w5 + 2 : 0) : 100000 ))
+    (( dw < 20 )) && dw=20
+    # mpcli's look: no borders, UPPER_SNAKE headers in dim white, the key column bold cyan, the rest (CMD too) dim; the link cyan
+    local H= G= C= L= D= K= R= O= E=
+    (( tty )) && { H=$'\e[2;37m' G=$'\e[32m' C=$'\e[1;36m' L=$'\e[36m' D=$'\e[2m' R=$'\e[0m' O=$'\e]8;;' E=$'\e\\' }
+    print -r -- "$H   ${(r:w1:)${:-TOOL}}  ${(r:w2:)${:-CMD}}  ${(r:w3:)${:-BACKEND}}  ${(r:w4:)${:-VERSION}}  ${${w5:#0}:+${(l:w5:)${:-STARS}}  }DESCRIPTION$R"
+    setopt localoptions extendedglob
+    for l in $lines; do f=(${(ps:\t:)l})
+      [[ $f[2] == y ]] && { K="$G✓$R" c='m ls' } || { K=' ' c='m add' }
+      b=${(r:w3:)f[4]}
+      # OSC 8 link around the backend only, so the padding stays plain
+      [[ -n $O && $f[5] != - ]] && b="$O$f[5]$E$L$f[4]$R$O$E${b#$f[4]}"
+      v=${f[6]:#-}; v=${v:-${latest[$f[3]]:--}}
+      d=${f[7][1,dw]}
+      (( tty )) && for t; do d=${d//(#b)(#i)(${(b)t})/$'\e[1m'$match[1]$'\e[22m'}; done
+      t=; (( w5 )) && t="$D${(l:w5:)${f[8]:#-}}$R  "  # right-aligned; blank for registry rows
+      print -r -- "$K  $C${(r:w1:)f[3]}$R  $D${(r:w2:)c}$R  $b  $D${(r:w4:)v}$R  $t$d"
+    done
     return ;;
   x) shift
     # m x tool[@ver] args… → mise x tool@latest -- tool args… (uvx for mise: runs without touching config; the next m up prunes it)
@@ -39,6 +111,16 @@ case ${1:-} in
     (( $#bins )) || { mise install -q $t && bins=(${(f)"$(mise bin-paths --bin-names $t)"}) } || return
     (( ${bins[(Ie)$name]} || $#bins != 1 )) || name=$bins[1]
     mise x $t -- $name "$@"
+    return ;;
+  ls) shift
+    # m ls takes what m q shows: a backend id the config doesn't name (aqua:dandavison/delta) lists the tool it calls delta
+    local a ids=() names=(${(f)"$(mise ls --no-truncate 2>/dev/null | awk '{print $1}')"})
+    for a; do
+      [[ $a == *:* ]] && (( ! ${names[(Ie)$a]} )) &&
+        a=${$(mise registry --json | jq -r --arg b $a 'first(.[] | select(.backends | map(sub("\\[.*"; "")) | index($b)) | .short) // empty'):-$a}
+      ids+=$a
+    done
+    mise ls $ids
     return ;;
   *) mise "$@"; return ;;
 esac

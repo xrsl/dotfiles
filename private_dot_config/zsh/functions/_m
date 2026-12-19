@@ -6,6 +6,6 @@ local -a sub=(
   'add:tool… [mac|linux|linux/x64] → global use'
   'rm:tool… → remove everywhere, no leftovers'
   'x:tool[@ver] args… → run once without touching config'
-  'q:word… → registry tools whose name or description has every word'
+  'q:word… → tools whose name, backend or description has every word (registry, then GitHub)'
 )
 (( CURRENT == 2 )) && _describe -t commands 'm shortcut' sub
