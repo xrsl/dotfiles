@@ -2,7 +2,7 @@
 # Focus stays on the rexmd pane, so it isn't drawn faded; ~/.config/rex/init.lua sends its up / down to the list, makes
 # Enter fill the tab with it (Esc shrinks it back) and / focus the list for a search. cmd+= / cmd+- / cmd+0 zoom rexmd
 # and init.lua keeps that zoom in ~/.local/state/md-zoom, which every md starts at. Esc closes md, as does q; ctrl+c
-# restarts rexmd. shift+cmd+m opens md in a tab. md --preview LINK is the right pane.
+# restarts rexmd. md --preview LINK is the right pane.
 # The right pane shows a link, /tmp/md-<pane ID>.md, that the list points at the file under the cursor; rexmd follows
 # a link that is pointed elsewhere.
 # ponytail: rexmd reads relative images from the link's folder (/tmp), so they don't load in this preview.
@@ -42,12 +42,6 @@ R=$($rex split -b $REX_BLOCK --shell none --label md-preview --json -- zsh -ic '
 # Clean up when md ends. ponytail: closing its tab kills it outright, leaving its /tmp links until reboot.
 trap "${(q)rex} block close $R 2>/dev/null; rm -f ${(q)link} ${(q)link:r}.{view,empty}.md" EXIT HUP TERM
 $rex do -e "rex.session.focus_block{block_id='$R'}"
-# Opened by shift+cmd+m: have that app show this tab.
-if [[ -n $MD_CLIENT ]]; then
-  local -a me=($($rex whoami --json | jq -r '.session_id, .window_id'))
-  $rex -C $MD_CLIENT do session.select session_id=$me[1] window_id=$me[2] >/dev/null
-  unset MD_CLIENT
-fi
 # List 35%, preview 65%. Not split --ratio: the app's Autobalance evens a new split out, but not a resize.
 $rex do -e "rex.session.resize_pane{before_block_id='$REX_BLOCK',after_block_id='$R',direction='horizontal',ratio=0.35}"
 # fzf reads {…} in a --bind as its own placeholders, so the Lua reaches the bind through the environment.

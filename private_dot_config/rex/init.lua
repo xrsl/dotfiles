@@ -151,21 +151,3 @@ rex.bind("q", function(ctx)
   local fg = foreground(ctx.block_id)
   return fg ~= nil and fg.name == "rexmd" and send(ctx.block_id, "\3")
 end)
-
--- cmd+shift+m: open `md` (~/.config/zsh/functions/md) in a new tab titled md, in the pane's folder.
--- The app ignores a request to show a tab it hasn't heard of yet, so md asks it (MD_CLIENT) once running.
-rex.action{
-  name = "markdown_browser",
-  title = "Markdown Browser",
-  run = function(ctx)
-    local fg = foreground(ctx.block_id)
-    rex.session.new_window{
-      window_label = "md",
-      layout = { block = { flavor = "com.superlogical.terminal.shell", options = {
-        shell = "none", cwd = fg and fg.cwd,
-        command = { "env", "MD_CLIENT=" .. (ctx.client_id or ""), "zsh", "-ic", "md" },
-      } } },
-    }
-  end,
-}
-rex.bind("cmd+shift+m", "markdown_browser")
