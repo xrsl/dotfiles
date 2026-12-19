@@ -35,7 +35,7 @@
     "env": true,
     "basher": true,
     "rumdl": true,
-    "codebook": true,
+    "codebook": false,
     "material-icon-theme": true,
     "git-firefly": true
   },
