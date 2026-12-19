@@ -1,0 +1,10 @@
+// Zed keymap, on top of base_keymap "VSCode" in settings.json.
+[
+  {
+    // Same as VS Code: Shift+Enter in the terminal sends ESC+CR, a newline in Claude Code.
+    "context": "Terminal",
+    "bindings": {
+      "shift-enter": ["terminal::SendText", "\u001b\r"]
+    }
+  }
+]
