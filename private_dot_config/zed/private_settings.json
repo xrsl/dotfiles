@@ -10,7 +10,9 @@
   "cli_default_open_behavior": "new_window",
   "base_keymap": "VSCode",
   "terminal": {
-    "copy_on_select": true
+    "copy_on_select": true,
+    // No auto `source .venv/bin/activate`; uv/mise handle the venv. Same as VS Code's python.terminal.activateEnvironment: false.
+    "detect_venv": "off"
   },
   "language_models": {
     "llama.cpp": {
