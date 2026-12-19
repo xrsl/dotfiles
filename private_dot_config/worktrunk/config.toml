@@ -34,7 +34,7 @@ summary = true  # LLM branch summaries via [commit.generation]
 json-schema = 2 # `wt list --format json` envelope; unset emits the legacy bare array with a warning
 
 [commit.generation]
-command = "~/.local/bin/wt-llm-commit"
+command = "~/.local/bin/wt-conv-commit"
 # Conventional Commits drive the PR title prefix the GitHub auto-labeler reads.
 template-append = """
 - Use Conventional Commits: <type>(<optional scope>): <subject>
