@@ -1,0 +1,12 @@
+# rmd [file…] — open markdown in rexmd, in a Rex split beside this pane; no args: fzf-pick (tab marks several) with a
+# glow preview first, the same list and preview as gl.
+local theme=~/.config/glow/catppuccin-mocha-mauve.json
+local -a files
+if (( $# )); then
+  files=("$@")
+else
+  files=("${(@f)$(fd -HI -e md -e mdown -e mkdn -e mkd -e markdown \
+    | fzf -m --preview "GLOW_TUI=false glow -s $theme -w \$FZF_PREVIEW_COLUMNS {}")}")
+fi
+local f
+for f in $files; do [[ -n $f ]] && rexmd open "$f"; done
