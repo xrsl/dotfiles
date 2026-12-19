@@ -1,0 +1,13 @@
+# mdb [dir] — Markdown browser in one pane: pick a file (fzf list, glow preview on the right), and rexmd renders it
+# in the whole pane. ctrl+c in rexmd brings the picker back; Esc in the picker exits. shift+cmd+m (~/.config/rex/init.lua)
+# opens mdb in a new tab, and init.lua forwards cmd+= / cmd+- / cmd+0 / cmd+f to rexmd.
+local theme=~/.config/glow/catppuccin-mocha-mauve.json f
+local -a where
+(( $# )) && where=(. "$1")  # without a dir, fd prints paths without a "./" prefix
+# glow pads each line by 6 columns, so wrap 6 short of the preview's width. A new tab starts small and grows once the
+# app lays it out, so render the preview again on resize.
+while f=$(fd -HI -e md -e mdown -e mkdn -e mkd -e markdown $where | fzf --prompt 'md> ' --height=100% \
+  --bind 'resize:refresh-preview' \
+  --preview "GLOW_TUI=false glow -s $theme -w \$((FZF_PREVIEW_COLUMNS - 6)) {}"); do
+  rexmd view "$f"
+done
