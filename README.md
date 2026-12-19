@@ -32,6 +32,17 @@ sets the macOS pref `Workspace.terminalCopyOnSelect` on `com.superlogical.rex`
 (restart Rex to apply). It also resets `Workspace.tabBarEdge` to the default:
 `top` puts the tabs in the system title bar, which is grey and hides in full screen.
 
+Cmd+click on a Markdown path in Rex opens it in rexmd in a new tab
+(`~/.local/bin/rexmd-tab`); Markdown opened anywhere else still goes to VS Code.
+It needs a one-time setup per machine, outside chezmoi:
+
+```bash
+rexmd setup    # in a Rex pane: makes rexmd's helper app the Markdown default
+chezmoi apply --force ~/.config/rex/init.lua    # drop the Rex keys setup adds
+plutil -replace rexmdPath -string ~/.local/bin/rexmd-tab \
+  ~/Library/Application\ Support/rexmd/config.json
+```
+
 ## Ubuntu Tart VM
 
 Start and enter the VM from macOS:
