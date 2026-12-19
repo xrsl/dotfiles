@@ -7,6 +7,7 @@
 // custom settings, run `zed: open default settings` from the
 // command palette (cmd-shift-p / ctrl-shift-p)
 {
+  "diff_view_style": "unified",
   "cli_default_open_behavior": "new_window",
   "base_keymap": "VSCode",
   "terminal": {
@@ -28,6 +29,12 @@
   },
   "project_panel": {
     "dock": "left"
+  },
+  // Like VS Code's Source Control view: left side, file icons, changed-file count on the icon.
+  "git_panel": {
+    "dock": "left",
+    "file_icons": true,
+    "show_count_badge": true
   },
   "auto_install_extensions": {
     "just": true,
