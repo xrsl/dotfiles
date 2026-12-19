@@ -38,6 +38,12 @@
     // Clicking a file shows only that file's diff, not the whole Project Diff.
     "entry_primary_click_action": "file_diff"
   },
+  // That file diff shows only the changed lines (plus excerpt_context_lines around them), like VS Code's hideUnchangedRegions.
+  "git": {
+    "file_diff": {
+      "show_full_file": false
+    }
+  },
   "auto_install_extensions": {
     "just": true,
     "cue": true,
