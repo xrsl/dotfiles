@@ -17,7 +17,8 @@
       "api_url": "http://localhost:9931"
     }
   },
-  "buffer_font_family": "JetBrainsMono Nerd Font",
+  "buffer_font_family": "JetBrainsMono Nerd Font Mono", // same variant as Rex and VS Code
+  "buffer_font_weight": 300, // Light; Zed's default 400 renders heavier than Rex
   "icon_theme": {
     "mode": "system",
     "light": "Material Icon Theme",
