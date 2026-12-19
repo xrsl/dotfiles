@@ -78,19 +78,41 @@ exec zsh -l
 ## Reconcile an existing machine
 
 ```bash
-chezmoi update
+m up
 brew bundle --file="$HOME/.config/homebrew/Brewfile"
-mise install
 ```
 
-To add a mise tool and save its lockfile:
+## mise: m
+
+Use `m` instead of `mise` for everything that changes tools. It cleans up after mise, so no old versions, stale lock entries or downloads stay behind.
 
 ```bash
-mise use --global <tool>@latest          # updates config + lock
-mise lock --global                      # only needed after editing config.toml by hand
-mise install --locked                   # verify the locked install
-chezmoi add ~/.config/mise/{config.toml,mise.lock}
+m up                     # pull dotfiles, install what config wants, upgrade everything, clean
+m up delta               # upgrade only these tools, then clean (a partial name works: m up skil)
+m add <tool>             # add to the global config, latest version
+m add <tool> mac         # same, but install only on macOS (also: linux, linux/x64, macos/arm64)
+m rm <tool>              # remove from config, every installed version, cache and lock entry
+m x <tool> [args…]       # run a tool once without adding it (the next m up removes it)
+m q git diff             # find registry tools whose name, backend or description has every word; ● = installed
 ```
+
+Anything else goes straight to mise: `m ls`, `m outdated`, `m ls-remote <tool>` (versions of a tool you already know), `m shell`.
+
+Finding tools: `m q` searches descriptions, so `m q pager` finds `delta`. `mise search <name>` matches names only and fuzzily (`pager` also returns `pachanger`), but it can search package registries: `mise search npm:<name>`, or `mise search --all <name>` for npm, cargo, gem, dotnet and aqua. A GitHub project with release binaries needs no registry entry: `m x github:owner/repo` or `m add github:owner/repo`.
+
+`m add` and `m rm` save `~/.config/mise/config.toml` with `chezmoi re-add`, so auto-push ships the change to every machine. The next `m up` on another machine applies it. `mise.lock` is per machine and not tracked.
+
+What `m up` cleans:
+
+- versions replaced by the upgrade (mise only schedules them for a later run)
+- versions that no config selects anymore (`mise prune`)
+- tools that another machine removed but this machine's lock still pins
+- tools gated to another OS that `mise use` installed here anyway
+- `~/.local/share/mise/downloads`, where mise leaves the archives of installs that did not finish
+
+A version that a running program started from stays until that program exits. `m up` lists such versions on one line, and the next `m up` removes them.
+
+The code is one file in this repository: `private_dot_config/zsh/functions/m`. chezmoi writes it to `~/.config/zsh/functions/m`, and `.zshrc` autoloads it as the zsh function `m`. It is a function, not a script, so `m shell` can change the current shell. `up`, `add` and `rm` run in a strict-mode subshell, so a failure stops the command but not your shell.
 
 ## Fonts
 

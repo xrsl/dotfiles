@@ -1,0 +1,3 @@
+# retired zsh functions: chezmoi leaves a target behind when its source file goes, so remove them on every machine
+.config/zsh/functions/ml
+.config/zsh/functions/mq

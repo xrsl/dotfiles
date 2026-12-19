@@ -230,7 +230,7 @@ precmd_functions+=(precmd_herdr_tab_branch)
 #   editors       vsc vscd
 #   GitHub        pr
 #   worktrunk     wtn wtc wtcp wtm wtcm wtcmp
-#   mise & just   m ml mq
+#   mise & just   m
 #   1Password     oph lists them: opi* work · opp* personal
 #   work API      org_id org_slug
 #   dotfiles      cz

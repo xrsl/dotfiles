@@ -1,12 +1,31 @@
-# m — mise, except `m ls [query…]` goes to ml (fuzzy row filter), `m up [query…]` resolves partial names (below),
-# `m x` runs a tool once (below), and add/rm/clean/sync go through
-# the ~/.justfile recipe (chezmoi sync, no leftovers); everything else hits mise's own shell function so `m shell` still evals.
+# m — mise without the leftovers. Usage in the dotfiles README ("mise: m"):
+#   m up [tool…]                         pull dotfiles, install + upgrade everything, clean; with tools, upgrade only those, clean
+#   m add tool… [mac|linux|linux/x64]    add to the global config (OS words gate it to those machines)
+#   m rm tool…                           remove everywhere, no leftovers
+#   m x tool[@ver] args…                 run once without touching config
+#   m q word…                            find registry tools whose name, backend or description has every word
+# Anything else goes to mise itself (m ls, m outdated, m shell…); a function, not a script, so `m shell` can change this shell.
+emulate -L zsh
 case ${1:-} in
-  add|rm|remove|unuse|clean|sync) just -g mise "$@" ;;
-  ls) shift; ml "$@" ;;
-  lsr) shift; mise ls-remote "$@" ;;
+  up|upgrade|add|rm) ;;  # the strict-mode block below
+  q) shift
+    # m q word… → registry tools whose name, backend or description contains every word, name hits first; ● = installed.
+    # `mise search` matches names only, and fuzzily (pager → pachanger).
+    # Backends count without their prefix, so git doesn't match every github: tool. Not in the registry? m x github:owner/repo still runs it.
+    (( $# )) || { print -u2 'usage: m q word…'; return 1 }
+    local rows=$(mise registry --json --hide-aliased | jq -r --arg q "${(L)*}" --argjson inst "$(mise ls --installed --json | jq -c keys)" '
+      ($q | split(" ")) as $w
+      | [ .[] | ([.short, (.backends[] | sub("^[^:]+:"; ""))] | join(" ") | ascii_downcase) as $n
+        | ($n + " " + (.description // "" | ascii_downcase)) as $all
+        | select(all($w[]; . as $x | $all | contains($x)))
+        | [(if all($w[]; . as $x | $n | contains($x)) then 0 else 1 end),
+           (if any(.short, .backends[]; IN($inst[])) then "●" else " " end), .short, .description // "-"] ]
+      | sort_by(.[0], .[2])[] | .[1:] | @tsv')
+    [[ -n $rows ]] || { print -u2 "m q: no registry tool mentions all of: $*"; return 1 }
+    column -t -s $'\t' <<<$rows | cut -c1-${COLUMNS:-200}
+    return ;;
   x) shift
-    # m x tool[@ver] args… → mise x tool@latest -- tool args… (uvx for mise: runs without touching config; m sync prunes it)
+    # m x tool[@ver] args… → mise x tool@latest -- tool args… (uvx for mise: runs without touching config; the next m up prunes it)
     # binary = last segment of the tool name (github:jkfran/killport → killport), else the tool's only binary
     # (npm:@mcpjam/cli → mcpjam); with several binaries and no match, use mise x directly
     local t=${1:?usage: m x tool[@version] [args…]}; shift
@@ -17,18 +36,91 @@ case ${1:-} in
     # bin-paths is empty until installed; install only then (mise install checks remote latest, ~1.5s)
     (( $#bins )) || { mise install -q $t && bins=(${(f)"$(mise bin-paths --bin-names $t)"}) } || return
     (( ${bins[(Ie)$name]} || $#bins != 1 )) || name=$bins[1]
-    mise x $t -- $name "$@" ;;
-  up|upgrade) local cmd=$1; shift
-    # a word that isn't a configured tool picks the ones containing it (m up skil → aqua:runkids/skillshare).
-    # Substring, not m ls's fuzzy match: a stray match here installs something.
-    # Resolved before mise runs: for an unknown name mise just says "All tools are up to date", so there is no miss to fall back from.
-    local names=(${(f)"$(mise ls --current --no-truncate | awk '{print $1}' | uniq)"}) args=() a hits
-    for a; do
-      if [[ $a == -* || $a == *@* ]] || (( ${names[(Ie)$a]} )); then args+=$a; continue; fi
-      hits=(${(f)"$(print -l $names | fzf --exact --filter "$a")"})
-      (( $#hits )) || { print -P "%F{red}m $cmd:%f no configured tool matches $a" >&2; return 1 }
-      print -P "%F{8}$a → ${(j:, :)hits}%f" >&2; args+=($hits)
-    done
-    mise $cmd $args ;;
-  *) mise "$@" ;;
+    mise x $t -- $name "$@"
+    return ;;
+  *) mise "$@"; return ;;
 esac
+
+local cmd=${1/upgrade/up}; shift
+if [[ $cmd == up ]] && (( $# )); then
+  # a word that isn't a configured tool picks the ones containing it (m up skil → aqua:runkids/skillshare).
+  # Substring, not fuzzy: a stray match here installs something.
+  # Resolved before mise runs: for an unknown name mise just says "All tools are up to date", so there is no miss to fall back from.
+  local args=() a hits names=(${(f)"$(mise ls --current --no-truncate | awk '{print $1}' | uniq)"})
+  for a; do
+    if [[ $a == -* || $a == *@* ]] || (( ${names[(Ie)$a]} )); then args+=$a; continue; fi
+    hits=(${(f)"$(print -l $names | fzf --exact --filter "$a")"})
+    (( $#hits )) || { print -P "%F{red}m up:%f no configured tool matches $a" >&2; return 1 }
+    print -P "%F{8}$a → ${(j:, :)hits}%f" >&2; args+=($hits)
+  done
+  set -- $args
+fi
+
+# Subshell: strict mode and the helpers below stay out of your shell; exit ends only this block.
+# Runs where m was typed, so `m up` also upgrades that project's tools, as plain `mise upgrade` would.
+# add/rm re-add the config to chezmoi, whose autoPush ships it to every machine.
+(
+  set -euo pipefail
+  [[ $cmd == up ]] || (( $# )) || { echo "usage: m $cmd tool…" >&2; exit 1; }
+  data=${MISE_DATA_DIR:-$HOME/.local/share/mise} cfg=$HOME/.config/mise/config.toml lock=$HOME/.config/mise/mise.lock
+  here=${${(L)$(uname -s)}/darwin/macos} arch=$(uname -m); arch=${${arch/x86_64/x64}/aarch64/arm64}
+  # os list ($@) leaves this machine out
+  skips() { (( ${argv[(Ie)$here]} + ${argv[(Ie)$here/$arch]} == 0 )) }
+  # every version + cache (uninstall removes the tool dir itself; downloads/ is wiped at the end)
+  purge() { mise uninstall --all $1 >/dev/null 2>&1 || true; mise cache clear $1 >/dev/null 2>&1 || true; }
+  # drop the tools' [[tools."T"]] / [[tools.T]] / [tools.T.…] blocks; `mise lock -g` would too but re-resolves every tool for every platform (~40s)
+  unlock() {
+    [[ -f $lock ]] || return 0
+    awk -v t="$*" 'BEGIN { split(t, a, " "); for (i in a) drop[a[i]] }
+      /^\[/ { n = $0; sub(/^\[+tools\./, "", n); if (sub(/^"/, "", n)) sub(/".*/, "", n); else sub(/[].].*/, "", n); skip = n in drop }
+      !skip' $lock > $lock.tmp && mv $lock.tmp $lock
+  }
+  if [[ $cmd == up ]]; then
+    if (( ! $# )); then
+      chezmoi update  # config.toml as the other machines left it
+      # the lock is per machine (chezmoiignore'd): tools removed elsewhere stay pinned in it, and `mise prune` then keeps them
+      keep=(${(f)"$(yq -p toml -o tsv '.tools | keys | .[]' $cfg)"})
+      stale=(${(f)"$([[ ! -f $lock ]] || sed -nE 's/^\[\[tools\."?([^]"]+).*/\1/p' $lock | sort -u)"})
+      stale=(${stale:|keep})
+      (( $#stale )) && { echo "unlock $stale"; unlock $stale; }
+      # os-gated tools installed here anyway (`mise use` ignores os); `mise prune` counts them as used. Keep what a project config pins.
+      installed=(${(f)"$(mise ls --installed --json | jq -r 'keys[]')"})
+      projects=(${${(f)"$(print -l ~/.local/state/mise/tracked-configs/*(N@:A))"}:#$cfg})
+      for e in ${(f)"$(yq -p toml -o tsv '.tools | to_entries | .[] | select(.value | tag == "!!map") | select(.value.os) | .key + " " + (.value.os | join(" "))' $cfg)"}; do
+        t=${e%% *}
+        (( ${installed[(Ie)$t]} )) && skips ${=e#* } || continue
+        grep -qsE "^\"?$t\"?[[:space:]]*=|^$t " $projects && continue
+        purge $t; echo "purged $t (os-gated)"
+      done
+      mise install
+    fi
+    # --prune: remove replaced versions now; upgrade.prune_after only schedules them for a later run
+    mise upgrade --prune "$@"
+    # versions nothing selects anymore. mise keeps the ones a running process started from;
+    # list those on one line instead of mise's line per version (the next m up removes them once they exit)
+    mise prune -y 2>&1 | awk '/scanning tracked configs|pruned configuration links/ { next }
+      / is kept: still running/ { sub(/^mise /, ""); sub(/ is kept: still running as pid [0-9]+ \(/, " ("); sub(/\).*/, ")"); kept = kept "  " $0; next }
+      { print } END { if (kept) print "in use, removed by a later m up:" kept }'
+  elif [[ $cmd == add ]]; then
+    tools=() os=()
+    for a; do case $a in mac) os+=macos ;; macos|macos/*|linux|linux/*) os+=$a ;; *) tools+=$a ;; esac; done
+    opt=(); (( $#os )) && opt=(--tool-option "os=[\"${(j:",":)os}\"]")
+    mise use -g $opt $tools
+    # mise use installs even when os excludes this machine
+    if (( $#os )) && skips $os; then
+      for t in $tools; do purge $t; done
+    fi
+  else
+    for t; do
+      [[ ${t##*/} != *@* ]] || { echo "$t: pass tool names only, no @version" >&2; exit 1; }
+      mise unuse -g --no-prune $t 2>/dev/null || echo "$t: not in global config"
+      purge $t
+      unlock $t
+      echo "removed $t"
+    done
+  fi
+  [[ $cmd == up ]] || chezmoi re-add ~/.config/mise/config.toml
+  # mise leaves empty dirs and the archives of interrupted installs in downloads/ (always_keep_download = false keeps nothing on purpose)
+  rm -rf $data/downloads/*(N)
+  mise reshim || true  # panics on some mise versions; harmless to skip
+)
