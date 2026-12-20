@@ -6,5 +6,15 @@
     "bindings": {
       "shift-enter": ["terminal::SendText", "\u001b\r"]
     }
+  },
+  {
+    // The `cg` shell function presses this: commit graph with every dock and the workspace sidebar closed.
+    "context": "Workspace",
+    "bindings": {
+      "ctrl-alt-cmd-g": [
+        "action::Sequence",
+        ["git_graph::Open", "workspace::CloseAllDocks", "multi_workspace::CloseWorkspaceSidebar"]
+      ]
+    }
   }
 ]
