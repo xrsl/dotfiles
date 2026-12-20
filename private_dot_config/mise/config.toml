@@ -21,6 +21,7 @@ copilot = { version = "latest", os = ["macos"] }
 crane = "latest"
 crush = { version = "latest", os = ["macos"] }
 "npm:ctx7" = "latest"
+cursor-agent = { version = "latest", os = ["macos"] }
 delta = "latest"
 docker-cli = { version = "latest", os = ["macos"] }
 docker-compose = { version = "latest", os = ["macos"] }  # the `docker compose` plugin, linked in ~/.docker/cli-plugins
