@@ -1,0 +1,101 @@
+#!/bin/sh
+set -eu
+
+# worktrunk [commit.generation] command: prompt on stdin, message on stdout.
+# WT_LLM picks the backend (default cc, retried on Bedrock as ccb when the
+# Anthropic login fails, e.g. out of usage); every backend gets the same
+# Conventional Commit check, so a bad subject fails here, not at `wt pr`.
+
+llm=${WT_LLM:-cc}
+case $llm in
+    cc|ccb|cx|oc|co|pi) ;;
+    *)
+        echo "wt commit: unknown WT_LLM=$llm (cc|ccb|cx|oc|co|pi)" >&2
+        exit 2 ;;
+esac
+
+model=${WT_MODEL:-haiku}
+case $model in
+    haiku)  cc_model=claude-haiku-5-5 ;;
+    sonnet) cc_model=claude-sonnet-5-5 ;;
+    opus)   cc_model=claude-opus-5-5 ;;
+    *)
+        echo "wt commit: unknown WT_MODEL=$model (haiku|sonnet|opus)" >&2
+        exit 2 ;;
+esac
+
+effort=${WT_EFFORT:-}
+case $effort in
+    ""|low|medium|high|xhigh|max) ;;
+    *)
+        echo "wt commit: unknown WT_EFFORT=$effort (low|medium|high|xhigh|max)" >&2
+        exit 2 ;;
+esac
+
+# Read once: the Bedrock retry needs the prompt again.
+prompt=$(cat)
+
+# One-shot claude: no tools, settings, skills, system prompt or transcript. The ccb shell's
+# Bedrock env is dropped, so cc is the Anthropic login, never an AWS profile the SAML
+# role may not call; ccb reaches Bedrock only through its own settings file.
+claude_p() {
+    if [ -n "$effort" ]; then
+        printf '%s\n' "$prompt" |
+            env -u CLAUDE_CODE_USE_BEDROCK -u ANTHROPIC_MODEL -u ANTHROPIC_DEFAULT_HAIKU_MODEL \
+                -u ANTHROPIC_DEFAULT_SONNET_MODEL -u ANTHROPIC_DEFAULT_OPUS_MODEL \
+                CLAUDECODE= claude -p "$@" "--effort=$effort" \
+                --no-session-persistence \
+                --tools='' \
+                --disable-slash-commands \
+                --setting-sources='' \
+                --system-prompt=''
+    else
+        printf '%s\n' "$prompt" |
+            env -u CLAUDE_CODE_USE_BEDROCK -u ANTHROPIC_MODEL -u ANTHROPIC_DEFAULT_HAIKU_MODEL \
+                -u ANTHROPIC_DEFAULT_SONNET_MODEL -u ANTHROPIC_DEFAULT_OPUS_MODEL \
+                CLAUDECODE= MAX_THINKING_TOKENS=0 claude -p "$@" \
+                --no-session-persistence \
+                --tools='' \
+                --disable-slash-commands \
+                --setting-sources='' \
+                --system-prompt=''
+    fi
+}
+
+generate() {
+    case $1 in
+        cc) claude_p --model="$cc_model" ;;
+        ccb) claude_p --settings="$HOME/.claude/settings.bedrock.json" --model="$model" ;;
+        cx)
+            printf '%s\n' "$prompt" |
+                codex exec -m gpt-5.1-codex-mini -c model_reasoning_effort='low' -c system_prompt='' --sandbox=read-only --json - |
+                jq -sr '[.[] | select(.item.type? == "agent_message")] | last.item.text // empty' ;;
+        oc) printf '%s\n' "$prompt" | opencode run -m anthropic/claude-haiku-4.5 --variant fast ;;
+        co) copilot --output-format text -p "$prompt" ;;
+        pi) pi --print --no-prompt-templates --model ollama/qwen3.5:4b --thinking off "$prompt" ;;
+    esac
+}
+
+# Sets message and subject; fails if the backend fails or the subject is not a Conventional Commit.
+subject=
+attempt() {
+    message=$(generate "$1") || return
+    # co/pi may lead with blank lines; drop them so line 1 is the subject.
+    message=$(printf '%s\n' "$message" | sed '/./,$!d')
+    subject=$(printf '%s\n' "$message" | sed -n '1p')
+    [ -n "$subject" ] && [ "$subject" != null ] && printf '%s\n' "$subject" | grep -Eq '^[[:alpha:]]+(\([^)]*\))?!?: .+'
+}
+
+invalid() {
+    echo "wt commit: $llm returned an invalid Conventional Commit message: $subject" >&2
+    exit 1
+}
+
+if ! attempt "$llm"; then
+    [ "$llm" = cc ] || invalid
+    echo "wt commit: cc failed; retrying on Bedrock (ccb)" >&2
+    llm=ccb
+    attempt ccb || invalid
+fi
+
+printf '%s\n' "$message"

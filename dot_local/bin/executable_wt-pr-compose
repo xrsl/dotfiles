@@ -23,19 +23,21 @@ MIN_BODY_CHARS=80
 
 draft=false
 model=haiku
+effort=medium
 for arg in "$@"; do
     case "$arg" in
         --draft) draft=true ;;
         cc|ccb) export WT_LLM=$arg ;;
         haiku|sonnet|opus) model=$arg ;;
+        low|medium|high|xhigh|max) effort=$arg ;;
         -h|--help)
-            echo "Usage: wt pr [--draft] [cc|ccb] [haiku|sonnet|opus]"
+            echo "Usage: wt pr [--draft] [cc|ccb] [haiku|sonnet|opus] [low|medium|high|xhigh|max]"
             echo "Commit, push, and compose a PR with the pr-composer skill."
             exit 0
             ;;
         *)
             echo "wt pr: unsupported argument: $arg" >&2
-            echo "Usage: wt pr [--draft] [cc|ccb] [haiku|sonnet|opus]" >&2
+            echo "Usage: wt pr [--draft] [cc|ccb] [haiku|sonnet|opus] [low|medium|high|xhigh|max]" >&2
             exit 2
             ;;
     esac
@@ -118,7 +120,7 @@ skill_instructions=$(cat "$resolved_skill")
 compose() {
     label=$1
     shift
-    WT_LABEL="$label" WT_DONE="Composed PR #$pr_number" \
+    WT_LABEL="$label" WT_DONE="Composed PR #$pr_number" WT_EFFORT="$effort" \
         python3 - "$prompt" "$skill_instructions" "$@" <<'PY'
 import json, os, shutil, subprocess, sys, threading, time
 
@@ -142,7 +144,7 @@ cmd = [
     shutil.which("claude") or "claude",
     "-p", prompt,
     *extra,
-    "--effort=medium",
+    "--effort=" + os.environ["WT_EFFORT"],
     "--output-format=stream-json",
     "--verbose",
     "--no-session-persistence",
@@ -269,13 +271,13 @@ esac
 
 # WT_LLM=ccb goes straight to Bedrock; otherwise CC first, falling back to Bedrock (ccb).
 if [ "${WT_LLM:-cc}" = ccb ]; then
-    compose "Composing PR #$pr_number (ccb / $model)" --settings="$HOME/.claude/settings.bedrock.json" --model="$model"
+    compose "Composing PR #$pr_number (ccb / $model / $effort)" --settings="$HOME/.claude/settings.bedrock.json" --model="$model"
 else
     rc=0
-    compose "Composing PR #$pr_number (cc / $model)" --model="$cc_model" || rc=$?
+    compose "Composing PR #$pr_number (cc / $model / $effort)" --model="$cc_model" || rc=$?
     if [ "$rc" -ne 0 ]; then
-        _warn "cc exited $rc; retrying on Bedrock (ccb / $model)"
-        compose "Composing PR #$pr_number (ccb / $model)" --settings="$HOME/.claude/settings.bedrock.json" --model="$model"
+        _warn "cc exited $rc; retrying on Bedrock (ccb / $model / $effort)"
+        compose "Composing PR #$pr_number (ccb / $model / $effort)" --settings="$HOME/.claude/settings.bedrock.json" --model="$model"
     fi
 fi
 
