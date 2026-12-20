@@ -65,7 +65,14 @@ done
 unset stale_path
 
 # Config: ~/.config/starship.toml — see https://starship.rs/presets/
-command -v starship >/dev/null 2>&1 && eval "$(starship init zsh)"
+# starship init bakes its versioned mise path into PROMPT, which `mise upgrade` prunes under open
+# shells; point it at mise's `latest` symlink instead (the shim would add ~60ms per prompt call).
+if command -v starship >/dev/null 2>&1; then
+  _starship_v=${${(z)$(starship --version)}[2]}
+  _starship_init=$(starship init zsh)
+  eval "${_starship_init//\/installs\/starship\/$_starship_v\//\/installs\/starship\/latest\/}"
+  unset _starship_v _starship_init
+fi
 command -v atuin >/dev/null 2>&1 && eval "$(atuin init zsh)"
 # fzf --zsh only sets up key bindings, and restoring its saved options fails with
 # "can't change option: zle" when there is no terminal (zsh -ic from scripts/agents).
