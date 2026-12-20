@@ -1,2 +1,11 @@
-# wtcp [cx|oc|co|pi] [args] — commit and push with an LLM message (agents as in wtc).
-case $1 in cx|oc|co|pi) WT_LLM=$1 wt scp "${@:2}" ;; *) wt scp "$@" ;; esac
+# wtcp [cc|ccb|cx|oc|co|pi] [haiku|sonnet|opus] [low|medium|high|xhigh|max] [args] — commit and push with an LLM message.
+local -a env_vars
+while (( $# )); do
+  case $1 in
+    cc|ccb|cx|oc|co|pi) env_vars+=(WT_LLM=$1); shift ;;
+    haiku|sonnet|opus) env_vars+=(WT_MODEL=$1); shift ;;
+    low|medium|high|xhigh|max) env_vars+=(WT_EFFORT=$1); shift ;;
+    *) break ;;
+  esac
+done
+env "${env_vars[@]}" wt scp "$@"

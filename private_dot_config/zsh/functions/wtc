@@ -1,4 +1,12 @@
-# wtc [cx|oc|co|pi] [args] — commit with an LLM message.
-# Default claude (Bedrock Sonnet via ccb if it fails); cx=codex, oc=opencode, co=copilot, pi=local qwen (never rate-limited).
-# Same switch for anything else: WT_LLM=cx wt pr / wt land.
-case $1 in cx|oc|co|pi) WT_LLM=$1 wt sc "${@:2}" ;; *) wt sc "$@" ;; esac
+# wtc [cc|ccb|cx|oc|co|pi] [haiku|sonnet|opus] [low|medium|high|xhigh|max] [args] — commit with an LLM message.
+# Default cc (Haiku 5.5, Bedrock Haiku via ccb if it fails); cx=codex, oc=opencode, co=copilot, pi=local qwen.
+local -a env_vars
+while (( $# )); do
+  case $1 in
+    cc|ccb|cx|oc|co|pi) env_vars+=(WT_LLM=$1); shift ;;
+    haiku|sonnet|opus) env_vars+=(WT_MODEL=$1); shift ;;
+    low|medium|high|xhigh|max) env_vars+=(WT_EFFORT=$1); shift ;;
+    *) break ;;
+  esac
+done
+env "${env_vars[@]}" wt sc "$@"
