@@ -1,6 +1,6 @@
-# cg — this repo's commit graph in Zed: full screen, docks and workspace sidebar closed.
+# cg — this repo's commit graph filling its Zed window: docks and workspace sidebar closed.
 # Zed's CLI can't run actions, so AppleScript presses ctrl-alt-cmd-g, which ~/.config/zed/keymap.json binds to
-# git_graph::Open + CloseAllDocks + CloseWorkspaceSidebar. AXFullScreen is set, not toggled, so a rerun stays full screen.
+# git_graph::Open + CloseAllDocks + CloseWorkspaceSidebar.
 # First run: allow the terminal to control System Events, and add it under Privacy & Security → Accessibility.
 local root
 root=$(git rev-parse --show-toplevel) || return
@@ -20,7 +20,6 @@ on run argv
     tell process "Zed"
       set frontmost to true
       keystroke "g" using {control down, option down, command down}
-      set value of attribute "AXFullScreen" of front window to true
     end tell
   end tell
 end run
