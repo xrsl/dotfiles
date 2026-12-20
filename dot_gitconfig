@@ -45,6 +45,12 @@
 [difftool "hunk"]
     cmd = hunk difftool "$LOCAL" "$REMOTE" "$MERGED"
 
+# Drop remote-tracking branches and tags deleted upstream (GitHub deletes merged
+# branches), so graph views don't show stale origin/* refs.
+[fetch]
+    prune = true
+    pruneTags = true
+
 [include]
     path = ~/.gitconfig.local
     path = ~/.config/delta/catppuccin/catppuccin.gitconfig
