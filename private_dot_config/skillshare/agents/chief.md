@@ -39,14 +39,13 @@ Leave the model off by default, so Claude runs Opus; add one only when the user 
 
 Run tasks in parallel; each has its own tab. Never send text into a pane the user is typing in, and never into your own.
 
-## Adopt tabs (`up`)
+## Status update (`up`)
 
-When the user says `up`:
+`up` means "give me a status update". It also picks up agent tabs the user started, so the update covers everything in this Rex session:
 
 1. `crew ls` lists every pane in this Rex session with its program, folder, branch, and Claude session name.
-2. For each agent pane you do not track yet: `crew adopt <block> <backend>`, and `rex window rename <window> <branch>` so its tab says what it is.
-3. Ask each adopted worker for its status with `crew send`, and add it to the board.
-4. Show the board.
+2. For each agent pane you do not track yet: `crew adopt <block> <backend>`, and `rex window rename <window> <branch>` so its tab says what it is. Ask it for its status with `crew send`.
+3. Show the board, with anything that needs the user's decision above it.
 
 ## Ship
 
