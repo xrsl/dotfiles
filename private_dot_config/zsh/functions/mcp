@@ -1,16 +1,23 @@
-# mcp [ls|add|rm|<skillshare mcp args…>] — MCP server shortcuts, like skl for skills; ccm starts Claude with opt-in ones
-#   mcp ls            every server: does Claude get it in every session or only through ccm, and which other agents get it
-#   mcp add […]       skillshare mcp add, then copies each new server into chezmoi's mcp.yaml.tmpl; a new server is
-#                     opt-in for Claude (ccm) unless you tick claude (the ticked defaults are config.yaml mcp.targets)
-#   mcp rm <name>…    skillshare mcp remove + sync, and drops the server from the template too
-#   mcp edit          the template in $EDITOR (chezmoi edit: applies, auto-commits and pushes), then syncs every agent;
-#                     skillshare's own editor (`skillshare mcp edit`) would change only the live file
-#   mcp …             anything else passes to skillshare mcp (mcp check, mcp restore…)
-# skillshare writes the live mcp.yaml, but chezmoi renders it from mcp.yaml.tmpl (a template for ado_org), so add and rm
-# keep the template in step, then re-render the live file (skillshare drops its comments).
+# mcp [ls|add|edit|rm|<skillshare mcp args…>] — MCP servers, like skl for skills; ccm starts Claude with opt-in ones
+#   mcp ls                                     every server: Claude every session or only through ccm, other agents
+#   mcp add <name> <url> [--claude]            an HTTP server
+#   mcp add <name> [--claude] -- <cmd> [arg…]  a stdio server
+#   mcp add                                    a blank entry, opened in $EDITOR
+#   mcp edit [name]                            the template in $EDITOR, at that server
+#   mcp rm <name>…                             drops servers; the sync takes them out of every agent
+#   mcp …                                      anything else passes to skillshare mcp (check, restore, list…)
+# A new server is opt-in for Claude: the default targets are config.yaml mcp.targets, which leave out claude; --claude
+# (or `targets` listing claude) gives it to every Claude session.
+# The chezmoi template mcp.yaml.tmpl is the one file these edit; skillshare only syncs it into each agent. (skillshare's
+# own add/edit/remove write the rendered live file, which the next chezmoi apply overwrites.)
+# After a change: chezmoi apply, then `skillshare sync mcp --dry-run` as the gate; a failure offers to re-edit or to
+# restore the template as it was. Then sync, commit the template alone and push: the dotfiles repo is public, so a
+# key goes in a fromEnv header, and a URL carrying key=/token=/secret= is left uncommitted.
 # Shadows the MCP Python SDK's `mcp` CLI when a venv is on PATH; `command mcp` reaches it.
-local live=~/.config/skillshare/mcp.yaml cfg=~/.config/skillshare/config.yaml tmpl n
+local live=~/.config/skillshare/mcp.yaml cfg=~/.config/skillshare/config.yaml
 local cmd=${1:-ls}; (( $# )) && shift
+local editor=(${=EDITOR:-vi}) what=$* tmpl bak line n out
+[[ $cmd == (rm|remove) ]] || what=${what%% *}  # the commit message names the servers, never a URL
 case $cmd in
   ls)
     { print -r -- $'server\tClaude\tother agents'
@@ -20,34 +27,67 @@ case $cmd in
            (if .value.global == false then "-" else ($t - ["claude"] | join(", ")) end)] | @tsv'
     } | column -t -s $'\t'
     return ;;
-  add)
-    tmpl=$(chezmoi source-path $live) || return
-    local before=(${(f)"$(yq '.servers | keys | .[]' $live)"}) added=()
-    skillshare mcp add "$@" || return
-    for n in ${(f)"$(yq '.servers | keys | .[]' $live)"}; do
-      (( ${before[(Ie)$n]} )) && continue
-      N=$n yq '{"servers": {strenv(N): .servers[strenv(N)]}}' $live | tail -n +2 >>$tmpl && added+=$n
-    done
-    (( $#added )) || return 0
-    print -P "%F{green}chezmoi%f ${tmpl/#$HOME/~} += ${(j:, :)added}  %F{8}(public repo: check it, then cz P to push)%f" ;;
-  rm|remove)
-    (( $# )) || { echo 'usage: mcp rm <name>…' >&2; return 1 }
-    tmpl=$(chezmoi source-path $live) || return
-    for n; do skillshare mcp remove $n --sync --no-tui || return; done
-    # An entry runs from its "  name:" line to the next line at indent 2 or 0 (next server, or a {{ }} line).
-    for n; do
-      awk -v n="  $n:" '$0 == n {skip = 1; next} skip && /^(  )?[^ ]/ {skip = 0} !skip' $tmpl >$tmpl.new && mv $tmpl.new $tmpl
-    done
-    print -P "%F{green}chezmoi%f ${tmpl/#$HOME/~} -= ${(j:, :)@}  %F{8}(cz P to push)%f" ;;
-  edit)
-    chezmoi edit --apply $live && skillshare sync mcp --no-tui
-    return ;;
+  add|edit|rm|remove) tmpl=$(chezmoi source-path $live) || return; bak=$(mktemp); trap "rm -f $bak" EXIT; cp $tmpl $bak ;;
   *) skillshare mcp $cmd "$@"; return ;;
 esac
-# Same servers on both sides: re-render the live file from the template.
-if [[ $(yq -o=json '.servers' $live | jq -cS .) == $(chezmoi cat $live | yq -o=json '.servers' | jq -cS .) ]]; then
-  chezmoi apply --force $live
-else
-  print -P "%F{yellow}chezmoi%f template and live file still differ: chezmoi diff $live" >&2
+# open [line]: the template in $EDITOR, at that line (vi family takes +N, the rest file:N)
+local -a at
+case $cmd in
+  add)
+    if (( ! $# )); then
+      print -r -- $'  new-server:\n    url: https://example.com/mcp  # or, for stdio: command: npx + args: [-y, pkg]\n    # targets: [claude, vscode, copilot, pi]  # default: config.yaml mcp.targets, no claude (ccm only)\n    # headers: {Authorization: {fromEnv: SOME_VAR}}  # never a literal key: the dotfiles repo is public' >>$tmpl
+      line=$(( $(wc -l <$tmpl) - 3 ))
+    else
+      local name=$1 url= claude=0 cmdv=(); shift
+      [[ $name =~ '^[A-Za-z0-9_-]+$' ]] || { echo "mcp add: bad name '$name' (letters, digits, - and _)" >&2; return 1 }
+      chezmoi cat $live | N=$name yq -e '.servers | has(strenv(N))' >/dev/null 2>&1 \
+        && { echo "mcp add: $name exists; mcp edit $name" >&2; return 1 }
+      while (( $# )); do
+        case $1 in --claude) claude=1 ;; --) shift; cmdv=("$@"); break ;; *) url=$1 ;; esac; shift
+      done
+      [[ -n $url || $#cmdv -gt 0 ]] || { echo 'usage: mcp add <name> <url> [--claude] | mcp add <name> [--claude] -- <cmd> [arg…]' >&2; return 1 }
+      jq -n --arg n $name --arg u "$url" --argjson c $claude --argjson d "$(yq -o=json '.mcp.targets // []' $cfg)" '
+        $ARGS.positional as $a
+        | {servers: {($n): ((if $u != "" then {url: $u} else {command: $a[0]} + (if ($a | length) > 1 then {args: $a[1:]} else {} end) end)
+            + (if $c == 1 then {targets: (["claude"] + $d | unique)} else {} end))}}' --args -- "${cmdv[@]}" \
+        | yq -o=yaml '(... | select(tag == "!!map" or tag == "!!str")) style="" | (.. | select(tag == "!!seq")) style="flow"' \
+        | tail -n +2 >>$tmpl  # the template's own style: block maps, [flow] lists
+    fi ;;
+  edit)
+    if (( $# )); then
+      line=$(grep -n -m1 "^  $1:" $tmpl | cut -d: -f1)
+      [[ -n $line ]] || { echo "mcp edit: no server '$1' in the template" >&2; return 1 }
+    fi ;;
+  rm|remove)
+    (( $# )) || { echo 'usage: mcp rm <name>…' >&2; return 1 }
+    for n; do
+      grep -q "^  $n:\$" $tmpl || { cp $bak $tmpl; echo "mcp rm: no server '$n' in the template" >&2; return 1 }
+      # An entry runs from its "  name:" line to the next line at indent 2 or 0 (next server, or a {{ }} line).
+      awk -v n="  $n:" '$0 == n {skip = 1; next} skip && /^(  )?[^ ]/ {skip = 0} !skip' $tmpl >$tmpl.new && mv $tmpl.new $tmpl
+    done ;;
+esac
+if [[ $cmd == edit || ( $cmd == add && -n $line ) ]]; then
+  [[ ${editor[1]:t} == (vi|vim|nvim) ]] && at=(${line:++$line} $tmpl) || at=($tmpl${line:+:$line})
+  $editor $at
+  cmp -s $tmpl $bak && { print -P '%F{8}mcp: no changes%f'; return 0 }
+fi
+# The gate: chezmoi renders the template, skillshare plans the sync without writing.
+until out=$(chezmoi apply --force $live 2>&1) && out=$(skillshare sync mcp -n --json 2>&1) \
+    && jq -e '.blocked == false' <<<$out >/dev/null 2>&1; do
+  [[ $out == \{* ]] && out='the sync is blocked by an entry skillshare does not manage: skillshare sync mcp -n'
+  print -P '%F{red}mcp: the template does not pass%f' >&2; print -rl -- ${(f)out} >&2
+  if read -q '?re-edit the template? [y/N] '; then
+    print; $editor $tmpl
+  else
+    print; cp $bak $tmpl; chezmoi apply --force $live; print -P '%F{8}mcp: template restored%f'; return 1
+  fi
+done
+skillshare sync mcp --no-tui | grep -vE ' unchanged |^  backup |Reload your Agent|tool definitions|not counted yet|^$'
+cmp -s $tmpl $bak && return 0
+local src=$(chezmoi source-path); local rel=${tmpl#$src/}
+if chezmoi git -- diff -U0 -- $rel | grep '^+' | grep -qiE '(key|token|secret|password)='; then
+  print -P "%F{yellow}mcp:%f the change carries a credential-looking value; left uncommitted (chezmoi git -- diff)" >&2
   return 1
 fi
+chezmoi git -- commit -q -m "Update .config/skillshare/mcp.yaml (mcp $cmd${what:+ $what})" -- $rel && chezmoi git -- push -q \
+  && print -P "%F{8}dotfiles: pushed $(chezmoi git -- log -1 --format=%h)%f"

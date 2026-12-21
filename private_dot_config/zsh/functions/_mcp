@@ -3,14 +3,14 @@
 # Registered by `compdef` in .zshrc, like _skl.
 local -a sub=(
   'ls:every server → Claude every session or only through ccm, and the other agents that get it'
-  'add:[name] [--url URL | -- command…] → opt-in for Claude (ccm) unless claude ticked; chezmoi keeps it'
-  'rm:name… → remove + sync every agent, and drop it from the chezmoi template'
-  'edit:→ the chezmoi template in $EDITOR, applied, pushed, then synced to every agent'
+  'add:[name url | name -- cmd…] [--claude] → into the template, opt-in for Claude (ccm) unless --claude; none: $EDITOR'
+  'edit:[name] → the template in $EDITOR at that server; checked, synced, pushed'
+  'rm:name… → out of the template and every agent; pushed'
   'check:[name…] → verify variables, commands, hosts and sync state (--live starts each)'
 )
 if (( CURRENT == 2 )); then
   _describe -t commands 'mcp shortcut' sub
-elif [[ $words[2] == (rm|remove|check) ]]; then
+elif (( CURRENT == 3 )) && [[ $words[2] == (edit|check) ]] || [[ $words[2] == (rm|remove) ]]; then
   local -a names=(${(f)"$(yq '.servers | keys | .[]' ~/.config/skillshare/mcp.yaml 2>/dev/null)"})
   compadd -a names
 fi
