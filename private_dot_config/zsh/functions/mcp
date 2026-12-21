@@ -20,12 +20,14 @@ local editor=(${=EDITOR:-vi}) what=$* tmpl bak line n out
 [[ $cmd == (rm|remove) ]] || what=${what%% *}  # the commit message names the servers, never a URL
 case $cmd in
   ls)
-    { print -r -- $'server\tClaude\tother agents'
+    # Laid out like `mp ls`: upper-case headers, two-space indent. A stdio server has no URL, so ENDPOINT is its command.
+    { print -r -- $'SERVER\tCLAUDE\tOTHER_AGENTS\tENDPOINT'
       yq -o=json '.servers' $live | jq -r --argjson d "$(yq -o=json '.mcp.targets // []' $cfg)" '
         to_entries[] | (.value.targets // $d) as $t
         | [.key, (if .value.global != false and ($t | index("claude")) then "every session" else "ccm" end),
-           (if .value.global == false then "-" else ($t - ["claude"] | join(", ")) end)] | @tsv'
-    } | column -t -s $'\t'
+           (if .value.global == false then "-" else ($t - ["claude"] | join(", ")) end),
+           (.value.url // ([.value.command] + (.value.args // []) | join(" ")))] | @tsv'
+    } | column -t -s $'\t' | sed 's/^/  /'
     return ;;
   add|edit|rm|remove) tmpl=$(chezmoi source-path $live) || return; bak=$(mktemp); trap "rm -f $bak" EXIT; cp $tmpl $bak ;;
   *) skillshare mcp $cmd "$@"; return ;;
