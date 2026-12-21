@@ -36,6 +36,8 @@ json-schema = 2 # `wt list --format json` envelope; unset emits the legacy bare 
 [commit.generation]
 command = "~/.local/bin/wt-conv-commit"
 # Conventional Commits drive the PR title prefix the GitHub auto-labeler reads.
+# wt-conv-commit checks a subject only when the prompt contains "Use Conventional Commits";
+# keep that phrase, or commits go unchecked.
 template-append = """
 - Use Conventional Commits: <type>(<optional scope>): <subject>
 - type is one of: feat, fix, docs, chore, refactor, perf, test, ci, build, style
