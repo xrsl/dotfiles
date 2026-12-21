@@ -12,6 +12,8 @@
 #   crew show BRANCH                 print the task's state
 #
 # BACKEND: cc | ccb (Claude, Enterprise | Bedrock), kl | klb (Kilo, own config | Bedrock), agy, ca (cursor-agent).
+#   Append :MODEL to pick the model (passed as --model): ccb:sonnet, klb:amazon-bedrock/..., ca:sonnet-4.6.
+#   No suffix = the CLI's own default (Opus on Claude).
 # State lives in $TMPDIR/chief/<rex session>/: one dir per branch (env, review.md) and done/ for the signals.
 # Reviewers: Claude runs its own /code-review, Kilo its own /review, agy and ca get Kilo's /review prompt
 # (~/.config/chief/kilo-review-v7.10.0.txt, pinned; refresh it when Kilo is upgraded).
@@ -36,17 +38,20 @@ How this task runs (from the chief):
 
 dir() { print -r -- $root/${1//\//__} }
 load() { [[ -f $(dir $1)/env ]] || { print -u2 "crew: no task for branch $1"; return 1 }; source $(dir $1)/env }
-save() { mkdir -p $(dir $br); print -r -- "br=${(q)br} wt=${(q)wt} win=$win worker=$worker diff=$diff backend=$backend reviewer=$reviewer" > $(dir $br)/env }
+save() { mkdir -p $(dir $br); print -r -- "br=${(q)br} wt=${(q)wt} win=$win worker=$worker diff=$diff backend=${(q)backend} reviewer=$reviewer" > $(dir $br)/env }
 show() { load $1; print -r -- "branch=$br dir=$(dir $br) worktree=$wt window=$win worker=$worker diff=$diff reviewer=${reviewer:-none} backend=$backend" }
 cmd_show() { show "$@" }
-need_backend() { [[ $1 == (cc|ccb|kl|klb|agy|ca) ]] || { print -u2 "crew: backend must be cc|ccb|kl|klb|agy|ca, got '$1'"; return 1 } }
+need_backend() { # BACKEND[:MODEL] -> $be, and $mflag (--model MODEL, or empty)
+  be=${1%%:*} mflag=(); [[ $1 == *:?* ]] && mflag=(--model ${1#*:})
+  [[ $be == (cc|ccb|kl|klb|agy|ca) ]] || { print -u2 "crew: backend must be cc|ccb|kl|klb|agy|ca[:MODEL], got '$1'"; return 1 }
+}
 
 worktree_of() { # BRANCH -> path of the worktree that has it checked out
   git worktree list --porcelain | awk -v b="branch refs/heads/$1" '/^worktree /{p=substr($0,10)} $0==b {print p; exit}'
 }
 
 cmd_tab() {
-  (( $# == 3 )) || { print -u2 'usage: crew tab BRANCH BACKEND PROMPT'; return 2 }
+  (( $# == 3 )) || { print -u2 'usage: crew tab BRANCH BACKEND[:MODEL] PROMPT'; return 2 }
   br=$1 backend=$2; need_backend $backend
   local prompt=$3$contract base
   if git show-ref -q --verify refs/heads/$br; then
@@ -58,13 +63,13 @@ cmd_tab() {
   fi
   wt=$(worktree_of $br); [[ -d $wt ]] || { print -u2 "crew: no worktree for $br"; return 1 }
   local -a run
-  case $backend in
-    cc)  run=(claude --dangerously-skip-permissions --disallowedTools Agent -n $br $prompt) ;;
-    ccb) run=(claude --dangerously-skip-permissions $bedrock --disallowedTools Agent -n $br $prompt) ;;
-    kl)  run=(kilo --auto --prompt $prompt) ;;
-    klb) run=(env $klb_env kilo --auto --prompt $prompt) ;;
-    agy) run=(agy --mode auto -i $prompt) ;;
-    ca)  run=(env $ca_env cursor-agent --yolo $prompt) ;;
+  case $be in
+    cc)  run=(claude --dangerously-skip-permissions $mflag --disallowedTools Agent -n $br $prompt) ;;
+    ccb) run=(claude --dangerously-skip-permissions $bedrock $mflag --disallowedTools Agent -n $br $prompt) ;;
+    kl)  run=(kilo --auto $mflag --prompt $prompt) ;;
+    klb) run=(env $klb_env kilo --auto $mflag --prompt $prompt) ;;
+    agy) run=(agy --mode auto $mflag -i $prompt) ;;
+    ca)  run=(env $ca_env cursor-agent --yolo $mflag $prompt) ;;
   esac
   local out=$(rex window new $br -c $wt --focus=false --json -- $run)
   win=$(jq -er .window_id <<<$out) worker=$(jq -er '.block_ids[0]' <<<$out)
@@ -74,7 +79,7 @@ cmd_tab() {
 }
 
 cmd_review() {
-  (( $# == 2 )) || { print -u2 'usage: crew review BRANCH BACKEND'; return 2 }
+  (( $# == 2 )) || { print -u2 'usage: crew review BRANCH BACKEND[:MODEL]'; return 2 }
   load $1; need_backend $2
   # Every round is a fresh reviewer; the old pane's session stays resumable from its own CLI.
   [[ -n $reviewer ]] && { rex block close $reviewer 2>/dev/null || true }
@@ -90,8 +95,9 @@ kilo_review_prompt() { # Kilo's /review for agents that lack it: uncommitted sco
 }
 
 cmd__review() { # runs inside the reviewer pane, cwd = the worktree
-  br=$1; local be=$2 f=$(dir $1)/review.md j=$(dir $1)/review.json s t
-  local -a resume pre
+  br=$1; local be f=$(dir $1)/review.md j=$(dir $1)/review.json s t
+  local -a resume pre mflag
+  need_backend $2
   # A failed review must still signal the chief and leave this pane open to read, so no early return here.
   setopt local_options no_err_return
   case $be in
@@ -99,23 +105,23 @@ cmd__review() { # runs inside the reviewer pane, cwd = the worktree
       [[ $be == ccb ]] && pre=($bedrock)
       s=$(uuidgen | tr A-Z a-z)
       # `--`: --disallowedTools takes any number of values and would swallow the prompt.
-      claude -p $pre --session-id $s --dangerously-skip-permissions --disallowedTools Edit Write NotebookEdit \
+      claude -p $pre $mflag --session-id $s --dangerously-skip-permissions --disallowedTools Edit Write NotebookEdit \
         -- '/code-review medium' | tee $f
-      resume=(claude $pre -r $s --dangerously-skip-permissions --disallowedTools Edit Write NotebookEdit) ;;
+      resume=(claude $pre $mflag -r $s --dangerously-skip-permissions --disallowedTools Edit Write NotebookEdit) ;;
     kl|klb)
       [[ $be == klb ]] && pre=(env $klb_env)
       t="review ${br} $EPOCHSECONDS"
-      $pre kilo run --auto --title $t --command review uncommitted | tee $f
+      $pre kilo run --auto $mflag --title $t --command review uncommitted | tee $f
       s=$($pre kilo session list --format json 2>/dev/null | jq -r --arg t $t '[.[] | select(.title == $t)][0].id')
       resume=($pre kilo --auto -s $s) ;;
     agy)
-      agy --mode auto --output-format json -p "$(kilo_review_prompt)" > $j
+      agy --mode auto $mflag --output-format json -p "$(kilo_review_prompt)" > $j
       jq -r .response $j | tee $f
-      resume=(agy --mode auto --conversation $(jq -r .conversation_id $j)) ;;
+      resume=(agy --mode auto $mflag --conversation $(jq -r .conversation_id $j)) ;;
     ca)
-      env $ca_env cursor-agent -p --force --trust --output-format json "$(kilo_review_prompt)" > $j
+      env $ca_env cursor-agent -p --force --trust $mflag --output-format json "$(kilo_review_prompt)" > $j
       jq -r .result $j | tee $f
-      resume=(env $ca_env cursor-agent --yolo --resume $(jq -r .session_id $j)) ;;
+      resume=(env $ca_env cursor-agent --yolo $mflag --resume $(jq -r .session_id $j)) ;;
   esac
   if [[ ! -s $f ]]; then
     print 'REVIEW FAILED: the reviewer produced no output; see this pane.' > $f
@@ -181,5 +187,5 @@ cmd_adopt() {
 
 case $1 in
   tab|review|send|done|wait|ls|adopt|show|_review) local c=$1; shift; cmd_$c "$@" ;;
-  *) sed -n '2,14s/^# \{0,1\}//p' $0; exit 2 ;;
+  *) sed -n '2,16s/^# \{0,1\}//p' $0; exit 2 ;;
 esac

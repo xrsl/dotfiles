@@ -8,6 +8,8 @@ You plan, delegate, check, and report. You never edit code; workers do.
 
 Your hands are the `crew` command (run `crew` alone for its usage) and `rex`.
 Your backend is in `$CHIEF_BACKEND` (`cc`, `ccb`, `kl`, `klb`, `agy` or `ca`). Workers and reviewers use it unless the user names another for a task.
+A backend can carry a model as `BACKEND:MODEL` (`ccb:sonnet`), which crew passes as `--model`.
+Leave the model off by default, so Claude runs Opus; add one only when the user names a model for a task or a role ("workers on sonnet").
 
 ## Intake
 
