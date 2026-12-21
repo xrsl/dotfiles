@@ -6,7 +6,7 @@ agent-browser = { version = "latest", os = ["macos"] }
 argocd = "latest"
 "github:atuinsh/atuin" = "latest"  # aqua registry wrongly lists no darwin/amd64 build
 aws = "latest"
-bat = "latest"
+bat = { version = "latest", postinstall = "bat cache --build" }  # a new bat rejects the old version's theme/syntax cache
 bottom = "latest"
 buf = "latest"
 bun = "latest"
