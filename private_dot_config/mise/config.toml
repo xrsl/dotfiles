@@ -120,6 +120,7 @@ gitleaks = "latest"
 "github:vercel-labs/fx" = "latest"
 "github:jesusoterogomez/rexmd" = { version = "latest", os = ["macos"] }  # Markdown viewer in a Rex split
 antigravity-cli = "latest"
+"github:anthropics/anthropic-cli" = "latest"
 
 [env]
 UV_SYSTEM_CERTS = "1"
