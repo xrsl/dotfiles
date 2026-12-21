@@ -54,9 +54,10 @@ extras:
 
 # opencode and kilocode are left out on purpose: chezmoi manages their config files (opencode.json, kilo.jsonc), which
 # already carry context7, and a synced ado entry would put the ADO organization into the public dotfiles repo.
+# claude is left out too, so a new server is opt-in for Claude (start it through `ccm`); list claude in a server's own
+# targets to give it to every Claude session.
 mcp:
   targets:
-    - claude
     - vscode
     - copilot
     - pi

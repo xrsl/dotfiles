@@ -1,0 +1,53 @@
+# mcp [ls|add|rm|<skillshare mcp args…>] — MCP server shortcuts, like skl for skills; ccm starts Claude with opt-in ones
+#   mcp ls            every server: does Claude get it in every session or only through ccm, and which other agents get it
+#   mcp add […]       skillshare mcp add, then copies each new server into chezmoi's mcp.yaml.tmpl; a new server is
+#                     opt-in for Claude (ccm) unless you tick claude (the ticked defaults are config.yaml mcp.targets)
+#   mcp rm <name>…    skillshare mcp remove + sync, and drops the server from the template too
+#   mcp edit          the template in $EDITOR (chezmoi edit: applies, auto-commits and pushes), then syncs every agent;
+#                     skillshare's own editor (`skillshare mcp edit`) would change only the live file
+#   mcp …             anything else passes to skillshare mcp (mcp check, mcp restore…)
+# skillshare writes the live mcp.yaml, but chezmoi renders it from mcp.yaml.tmpl (a template for ado_org), so add and rm
+# keep the template in step, then re-render the live file (skillshare drops its comments).
+# Shadows the MCP Python SDK's `mcp` CLI when a venv is on PATH; `command mcp` reaches it.
+local live=~/.config/skillshare/mcp.yaml cfg=~/.config/skillshare/config.yaml tmpl n
+local cmd=${1:-ls}; (( $# )) && shift
+case $cmd in
+  ls)
+    { print -r -- $'server\tClaude\tother agents'
+      yq -o=json '.servers' $live | jq -r --argjson d "$(yq -o=json '.mcp.targets // []' $cfg)" '
+        to_entries[] | (.value.targets // $d) as $t
+        | [.key, (if .value.global != false and ($t | index("claude")) then "every session" else "ccm" end),
+           (if .value.global == false then "-" else ($t - ["claude"] | join(", ")) end)] | @tsv'
+    } | column -t -s $'\t'
+    return ;;
+  add)
+    tmpl=$(chezmoi source-path $live) || return
+    local before=(${(f)"$(yq '.servers | keys | .[]' $live)"}) added=()
+    skillshare mcp add "$@" || return
+    for n in ${(f)"$(yq '.servers | keys | .[]' $live)"}; do
+      (( ${before[(Ie)$n]} )) && continue
+      N=$n yq '{"servers": {strenv(N): .servers[strenv(N)]}}' $live | tail -n +2 >>$tmpl && added+=$n
+    done
+    (( $#added )) || return 0
+    print -P "%F{green}chezmoi%f ${tmpl/#$HOME/~} += ${(j:, :)added}  %F{8}(public repo: check it, then cz P to push)%f" ;;
+  rm|remove)
+    (( $# )) || { echo 'usage: mcp rm <name>…' >&2; return 1 }
+    tmpl=$(chezmoi source-path $live) || return
+    for n; do skillshare mcp remove $n --sync --no-tui || return; done
+    # An entry runs from its "  name:" line to the next line at indent 2 or 0 (next server, or a {{ }} line).
+    for n; do
+      awk -v n="  $n:" '$0 == n {skip = 1; next} skip && /^(  )?[^ ]/ {skip = 0} !skip' $tmpl >$tmpl.new && mv $tmpl.new $tmpl
+    done
+    print -P "%F{green}chezmoi%f ${tmpl/#$HOME/~} -= ${(j:, :)@}  %F{8}(cz P to push)%f" ;;
+  edit)
+    chezmoi edit --apply $live && skillshare sync mcp --no-tui
+    return ;;
+  *) skillshare mcp $cmd "$@"; return ;;
+esac
+# Same servers on both sides: re-render the live file from the template.
+if [[ $(yq -o=json '.servers' $live | jq -cS .) == $(chezmoi cat $live | yq -o=json '.servers' | jq -cS .) ]]; then
+  chezmoi apply --force $live
+else
+  print -P "%F{yellow}chezmoi%f template and live file still differ: chezmoi diff $live" >&2
+  return 1
+fi

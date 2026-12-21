@@ -1,11 +1,13 @@
 # ccm [server…] [claude args…] — start Claude Code with opt-in MCP servers, only for this session.
-#   Opt-in = servers in skillshare's mcp.yaml that Claude doesn't get globally (global: false, or targets without claude).
+#   Opt-in = servers in skillshare's mcp.yaml that Claude doesn't get globally (global: false, or targets — their own, else
+#   config.yaml's default mcp.targets — without claude).
 #   No server named → fzf multi-pick (Tab picks several, Esc cancels). Claude's own flags pass through:
 #   ccm sentry posthog -w fix-x   two servers, in a new Claude worktree
 #   ccm -r                        pick servers, then resume a session (ccm -c continues the last one)
 #   ccbm …                        the same on Bedrock (alias: CCM_SETTINGS=~/.claude/settings.bedrock.json)
-local defs=$(yq -o=json '.servers' ~/.config/skillshare/mcp.yaml | jq -c '
-  with_entries(select(.value.global == false or (.value.targets != null and (.value.targets | index("claude") | not)))
+local defs=$(yq -o=json '.servers' ~/.config/skillshare/mcp.yaml | jq -c \
+  --argjson d "$(yq -o=json '.mcp.targets // []' ~/.config/skillshare/config.yaml)" '
+  with_entries(select(.value.global == false or ((.value.targets // $d) | index("claude") | not)))
     | .value |= ({type: (if .url then "http" else "stdio" end)} + ({url, command, args,
         headers: (.headers | if . then map_values(if type == "object" then "${\(.fromEnv)}" else . end) else null end)}
         | with_entries(select(.value != null)))))')

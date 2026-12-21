@@ -1,12 +1,18 @@
 # MCP servers for every agent: `skillshare sync mcp` writes them into each agent's own config (targets in config.yaml).
 # A chezmoi template, so edit it with `chezmoi edit ~/.config/skillshare/mcp.yaml`, then `skillshare sync mcp`.
 # The ADO organization lives only in the local chezmoi config, never here: [data] ado_org = "<org>". Unset, ado is left out.
-# `global: false` = opt-in: written to no agent; start Claude with one through `ccm` / `ccbm` (zsh function).
+# No `targets` = the default targets in config.yaml, which leave out claude: opt-in for Claude, started through `ccm` /
+# `ccbm` (zsh function). `global: false` = written to no agent at all. Only a server listing claude reaches every session.
+# `skillshare mcp add` writes the live file, not this template; copy the entry here or the next `chezmoi apply` drops it.
 servers:
   context7:
     url: https://mcp.context7.com/mcp
     headers:
       CONTEXT7_API_KEY: {fromEnv: CONTEXT7_API_KEY}  # exported by ~/.zshenv; agents started outside a shell won't see it
+    targets: [claude, vscode, copilot, pi]
+  notion:
+    url: https://mcp.notion.com/mcp
+    targets: [vscode, copilot, pi, antigravity]  # Claude gets it only through ccm
 {{- if hasKey . "ado_org" }}
   ado:
     # Default auth is an interactive Microsoft sign-in on first use. `--authentication azcli` would need a real `az` on
