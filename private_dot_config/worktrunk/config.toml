@@ -18,10 +18,10 @@ scp = "{ wt step commit {{ args }} || git commit; } && git push -u origin HEAD"
 # SHIP — commit → validate → push → pr-composer → mark ready. `wt pr --draft` for a draft.
 pr = "~/.local/bin/wt-pr-compose {{ args }}"
 
-# LAND — commit → merge origin/main → push → PR (if absent) → wait CI → merge → remove worktree.
+# LAND — commit → merge origin/main → push → PR (if absent) → wait CI → merge → remove worktree → ff main.
 # Idempotent: safe to re-run after a partial failure; stops before merge if CI fails.
 # --admin bypasses branch protection (required review); CI has already passed by then.
-land = "{ git diff --quiet && git diff --cached --quiet || wt step commit || git commit; } && git fetch -q origin {{ default_branch }} && git merge --no-edit origin/{{ default_branch }} && git push -u origin HEAD && { gh pr view --json number >/dev/null 2>&1 || gh pr create --fill {{ args }}; } && sleep 8 && gh pr checks --watch --interval 10 && { gh pr merge --squash --admin || gh pr view --json state -q .state | grep -qx MERGED; } && { git fetch -q origin {{ default_branch }} || true; } && wt remove -D"
+land = "{ git diff --quiet && git diff --cached --quiet || wt step commit || git commit; } && git fetch -q origin {{ default_branch }} && git merge --no-edit origin/{{ default_branch }} && git push -u origin HEAD && { gh pr view --json number >/dev/null 2>&1 || gh pr create --fill {{ args }}; } && sleep 8 && gh pr checks --watch --interval 10 && { gh pr merge --squash --admin || gh pr view --json state -q .state | grep -qx MERGED; } && wt remove -D && git -C {{ primary_worktree_path }} pull --ff-only -q"
 
 # DEV LOOP
 up = "git fetch -q origin {{ default_branch }} && wt step rebase"                       # rebase onto fresh origin/main; no-op if current
