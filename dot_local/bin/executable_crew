@@ -180,7 +180,7 @@ cmd_adopt() {
   local p=$(rex block call -b $1 process)
   wt=$(jq -er .foreground.cwd <<<$p) br=$(git -C $wt branch --show-current)
   [[ -n $br ]] || { print -u2 "crew: $1 is not on a branch"; return 1 }
-  worker=$1 backend=${2:-cc} diff= reviewer=
+  worker=$1 backend=${2:-ccb} diff= reviewer=
   win=$(rex window ls --json | jq -er --arg b $1 '.windows[] | select(any((.layers // [])[].blocks[]?; .block_id == $b)) | .window_id')
   save; show $br
 }
