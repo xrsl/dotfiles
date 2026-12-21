@@ -1,0 +1,59 @@
+# tok [-m haiku|sonnet|opus|fable|<model id>] <file|dir>… — Claude token count per file (count_tokens: free, no generation)
+#   tok AGENTS.md            6,708 tokens  AGENTS.md  · 0.7% of 1M context · haiku 5.5   (Haiku 5.5 by default)
+#   tok -m opus docs/*.md    a summary line, then the files costliest first, with a bar and each one's share
+#   tok docs                 every text file under docs: git's view in a repo (tracked + untracked, minus ignored), else all
+#   tok docs | sort -n       piped: plain "<tokens><TAB><file>" lines, for scripts
+# Every model from Claude 4.7 on shares one tokenizer, so the model rarely changes the number; it is there to check.
+# The count includes the few tokens the user-message wrapper adds. Text files only: a directory skips binaries (images
+# count differently). Files are counted 8 at a time.
+local model=claude-haiku-5-5 ctx=1000000  # ponytail: every current model has a 1M window; Haiku 4.5 (200K) would overstate
+local usage='usage: tok [-m haiku|sonnet|opus|fable|<model id>] <file|dir>…' opt=()
+zparseopts -D -E -F m:=opt 2>/dev/null || { echo $usage >&2; return 1 }
+case ${opt[-1]} in
+  '') ;;
+  haiku|sonnet|opus) model=claude-${opt[-1]}-5-5 ;;
+  fable) model=claude-fable-5-2 ;;
+  claude-*) model=${opt[-1]} ;;
+  *) print -P "%F{red}tok:%f unknown model '${opt[-1]}'" >&2; echo $usage >&2; return 1 ;;
+esac
+[[ $1 == -- ]] && shift
+(( $# )) || { echo $usage >&2; return 1 }
+local a f files=() found
+for a; do
+  if [[ -d $a ]]; then
+    found=(${(f)"$(cd $a && git ls-files -co --exclude-standard 2>/dev/null)"})
+    (( $#found )) && found=(${a%/}/${^found}) || found=(${a%/}/**/*(N.))
+    for f in $found; do [[ -f $f ]] && grep -Iq . $f && files+=$f; done  # -I: a binary never matches
+  elif [[ -f $a ]]; then files+=$a
+  else print -P "%F{red}tok:%f no file '$a'" >&2; return 1
+  fi
+done
+(( $#files )) || { print -P "%F{red}tok:%f no text files in $*" >&2; return 1 }
+local tmp=$(mktemp -d) i
+( for i in {1..$#files}; do  # a subshell, so the counts never enter your shell's job table
+    ant messages count-tokens --model $model --message "{role: user, content: \"@${files[i]:a}\"}" \
+      --transform input_tokens -r >$tmp/$i 2>$tmp/$i.err &
+    (( i % 8 )) || wait  # ponytail: batches of 8, a slow file holds its batch; a job pool if dirs get huge
+  done; wait )
+local n sum=0 max=0 rows=()
+for i in {1..$#files}; do
+  n=$(<$tmp/$i)
+  [[ $n == <-> ]] || { print -P "%F{red}tok:%f ${files[i]}" >&2; cat $tmp/$i.err >&2; rm -r $tmp; return 1 }
+  [[ -t 1 ]] && rows+=("$n"$'\t'"${files[i]}") || print -r -- "$n"$'\t'"${files[i]}"
+  (( sum += n, max = n > max ? n : max ))
+done
+rm -r $tmp
+[[ -t 1 ]] || return 0
+local LC_NUMERIC=en_US.UTF-8 label=${${${model#claude-}/-/ }//-/.} share
+share=$(printf '%.1f%%%% of %dM context' $(( sum * 100.0 / ctx )) $(( ctx / 1000000 )))  # %% survives print -P
+if (( $#files == 1 )); then
+  print -P "%B$(printf "%'d" $sum)%b tokens  ${files[1]//\%/%%}  %F{8}· $share · $label%f"
+  return
+fi
+print -P "%B$(printf "%'d" $sum)%b tokens  %F{8}· $#files files · $share · $label%f"
+local r w bar eighths=('' ▏ ▎ ▍ ▌ ▋ ▊ ▉)
+for r in ${(On)rows}; do
+  n=${r%%$'\t'*} f=${r#*$'\t'} w=$(( n * 160 / max ))  # bar: 20 cells, in eighths, longest = costliest file
+  bar=${(l:w/8::█:):-}${eighths[w%8+1]}
+  print -P "  $(printf "%'8d" $n)  %F{cyan}${(r:20:: :)bar}%f$(printf '%4.0f%%%%' $(( n * 100.0 / sum )))  ${f//\%/%%}"
+done
