@@ -7,7 +7,7 @@
 #   ccbm …                        the same on Bedrock (alias: CCM_SETTINGS=~/.claude/settings.bedrock.json)
 local defs=$(yq -o=json '.servers' ~/.config/skillshare/mcp.yaml | jq -c \
   --argjson d "$(yq -o=json '.mcp.targets // []' ~/.config/skillshare/config.yaml)" '
-  with_entries(select(.value.global == false or ((.value.targets // $d) | index("claude") | not)))
+  with_entries(select(.value.global == false or ((.value.targets // $d) | index("claude") | not))
     | .value |= ({type: (if .url then "http" else "stdio" end)} + ({url, command, args,
         headers: (.headers | if . then map_values(if type == "object" then "${\(.fromEnv)}" else . end) else null end)}
         | with_entries(select(.value != null)))))')
