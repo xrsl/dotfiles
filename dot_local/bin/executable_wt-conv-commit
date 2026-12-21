@@ -4,7 +4,8 @@ set -eu
 # worktrunk [commit.generation] command: prompt on stdin, message on stdout.
 # WT_LLM picks the backend (default cc, retried on Bedrock as ccb when the
 # Anthropic login fails, e.g. out of usage); every backend gets the same
-# Conventional Commit check, so a bad subject fails here, not at `wt pr`.
+# Conventional Commit check on commit prompts, so a bad subject fails here,
+# not at `wt pr`.
 
 llm=${WT_LLM:-cc}
 case $llm in
@@ -34,6 +35,14 @@ esac
 
 # Read once: the Bedrock retry needs the prompt again.
 prompt=$(cat)
+
+# [list] summary reuses this command, but template-append (the Conventional Commit rules)
+# reaches only commit/squash prompts, so a summary is free text and skips the check.
+# Keep the marker in sync with template-append in ~/.config/worktrunk/config.toml.
+case $prompt in
+    *'Use Conventional Commits'*) want_cc=1 ;;
+    *) want_cc= ;;
+esac
 
 # One-shot claude: no tools, settings, skills, system prompt or transcript. The ccb shell's
 # Bedrock env is dropped, so cc is the Anthropic login, never an AWS profile the SAML
@@ -83,7 +92,8 @@ attempt() {
     # co/pi may lead with blank lines; drop them so line 1 is the subject.
     message=$(printf '%s\n' "$message" | sed '/./,$!d')
     subject=$(printf '%s\n' "$message" | sed -n '1p')
-    [ -n "$subject" ] && [ "$subject" != null ] && printf '%s\n' "$subject" | grep -Eq '^[[:alpha:]]+(\([^)]*\))?!?: .+'
+    [ -n "$subject" ] && [ "$subject" != null ] &&
+        { [ -z "$want_cc" ] || printf '%s\n' "$subject" | grep -Eq '^[[:alpha:]]+(\([^)]*\))?!?: .+'; }
 }
 
 invalid() {
