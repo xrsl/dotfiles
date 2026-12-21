@@ -1,0 +1,185 @@
+#!/bin/zsh -f
+# crew — the chief's hands in Rex (~/.config/skillshare/agents/chief.md). One worker per task, in its own worktree
+# and tab: worker top-left, reviewer bottom-left (opened by `crew review`), live hunk diff on the right (60%).
+#
+#   crew tab BRANCH BACKEND PROMPT   new worktree + tab + worker + diff pane; prints the task's state
+#   crew review BRANCH BACKEND       fresh reviewer under the worker; findings land in <dir>/review.md
+#   crew send BRANCH TEXT            type one line into the worker's pane and press Enter
+#   crew done [review]               (worker/reviewer) signal the chief that this branch's turn is over
+#   crew wait [SECONDS]              block until a signal arrives, print it ("BRANCH" or "BRANCH:review"); 1 on timeout
+#   crew ls                          every pane in this Rex session: tab, program, cwd, branch
+#   crew adopt BLOCK [BACKEND]       track an agent pane the user started, so send/review work on it
+#   crew show BRANCH                 print the task's state
+#
+# BACKEND: cc | ccb (Claude, Enterprise | Bedrock), kl | klb (Kilo, own config | Bedrock), agy, ca (cursor-agent).
+# State lives in $TMPDIR/chief/<rex session>/: one dir per branch (env, review.md) and done/ for the signals.
+# Reviewers: Claude runs its own /code-review, Kilo its own /review, agy and ca get Kilo's /review prompt
+# (~/.config/chief/kilo-review-v7.10.0.txt, pinned; refresh it when Kilo is upgraded).
+setopt err_return pipe_fail
+zmodload zsh/datetime
+
+sid=$(rex whoami --json | jq -er .session_id) || { print -u2 'crew: not inside a Rex pane'; exit 1 }
+root=${TMPDIR:-/tmp}/chief/${sid#session:}
+ca_env=(NODE_EXTRA_CA_CERTS=$HOME/.aws/ca-bundle.pem)
+klb_env=(KILO_CONFIG=$HOME/.config/kilo/bedrock.json $ca_env)
+bedrock=(--settings $HOME/.claude/settings.bedrock.json)
+kilo_prompt=$HOME/.config/chief/kilo-review-v7.10.0.txt
+
+contract='
+
+---
+How this task runs (from the chief):
+- When the task is done, run `crew done` in your shell. That is how the chief learns you finished.
+- Do not commit, push, or open a pull request. Do not spawn sub-agents.
+- Run only the tests for the code you touched. Do not run the full gate (`just ci`): the chief runs it once at the end.
+- The chief will send review findings into this session. Fix each finding you agree with, give one line of reason for each one you reject, then run `crew done` again.'
+
+dir() { print -r -- $root/${1//\//__} }
+load() { [[ -f $(dir $1)/env ]] || { print -u2 "crew: no task for branch $1"; return 1 }; source $(dir $1)/env }
+save() { mkdir -p $(dir $br); print -r -- "br=${(q)br} wt=${(q)wt} win=$win worker=$worker diff=$diff backend=$backend reviewer=$reviewer" > $(dir $br)/env }
+show() { load $1; print -r -- "branch=$br dir=$(dir $br) worktree=$wt window=$win worker=$worker diff=$diff reviewer=${reviewer:-none} backend=$backend" }
+cmd_show() { show "$@" }
+need_backend() { [[ $1 == (cc|ccb|kl|klb|agy|ca) ]] || { print -u2 "crew: backend must be cc|ccb|kl|klb|agy|ca, got '$1'"; return 1 } }
+
+worktree_of() { # BRANCH -> path of the worktree that has it checked out
+  git worktree list --porcelain | awk -v b="branch refs/heads/$1" '/^worktree /{p=substr($0,10)} $0==b {print p; exit}'
+}
+
+cmd_tab() {
+  (( $# == 3 )) || { print -u2 'usage: crew tab BRANCH BACKEND PROMPT'; return 2 }
+  br=$1 backend=$2; need_backend $backend
+  local prompt=$3$contract base
+  if git show-ref -q --verify refs/heads/$br; then
+    wt switch $br --no-cd --yes >&2
+  else
+    git fetch -q origin 2>/dev/null || true   # offline, or a repo with no origin: base on what is here
+    base=$(git symbolic-ref -q --short refs/remotes/origin/HEAD || git branch --show-current)
+    wt switch --create $br --base $base --no-cd --yes >&2
+  fi
+  wt=$(worktree_of $br); [[ -d $wt ]] || { print -u2 "crew: no worktree for $br"; return 1 }
+  local -a run
+  case $backend in
+    cc)  run=(claude --dangerously-skip-permissions --disallowedTools Agent -n $br $prompt) ;;
+    ccb) run=(claude --dangerously-skip-permissions $bedrock --disallowedTools Agent -n $br $prompt) ;;
+    kl)  run=(kilo --auto --prompt $prompt) ;;
+    klb) run=(env $klb_env kilo --auto --prompt $prompt) ;;
+    agy) run=(agy --mode auto -i $prompt) ;;
+    ca)  run=(env $ca_env cursor-agent --yolo $prompt) ;;
+  esac
+  local out=$(rex window new $br -c $wt --focus=false --json -- $run)
+  win=$(jq -er .window_id <<<$out) worker=$(jq -er '.block_ids[0]' <<<$out)
+  diff=$(rex split -b $worker --split=right --ratio 60 --focus=false -c $wt --json -- \
+    hunk diff HEAD --watch --mode unified | jq -er '.block_ids[0]')
+  reviewer=; save; show $br
+}
+
+cmd_review() {
+  (( $# == 2 )) || { print -u2 'usage: crew review BRANCH BACKEND'; return 2 }
+  load $1; need_backend $2
+  # Every round is a fresh reviewer; the old pane's session stays resumable from its own CLI.
+  [[ -n $reviewer ]] && { rex block close $reviewer 2>/dev/null || true }
+  rm -f $(dir $br)/review.md
+  reviewer=$(rex split -b $worker --split=below --focus=false -c $wt --json -- crew _review $br $2 | jq -er '.block_ids[0]')
+  save; show $br
+}
+
+kilo_review_prompt() { # Kilo's /review for agents that lack it: uncommitted scope, review only, no Kilo-only tools
+  sed -e '/^## Post-Review Workflow/,$d' -e 's/^You are Kilo Code, an/You are an/' -e 's/^\$ARGUMENTS$/uncommitted/' $kilo_prompt
+  print 'If you cannot spawn sub-agents, review every active track yourself.'
+  print 'Stop after the Recommendation section. Do not offer, ask about, or make fixes.'
+}
+
+cmd__review() { # runs inside the reviewer pane, cwd = the worktree
+  br=$1; local be=$2 f=$(dir $1)/review.md j=$(dir $1)/review.json s t
+  local -a resume pre
+  # A failed review must still signal the chief and leave this pane open to read, so no early return here.
+  setopt local_options no_err_return
+  case $be in
+    cc|ccb)
+      [[ $be == ccb ]] && pre=($bedrock)
+      s=$(uuidgen | tr A-Z a-z)
+      # `--`: --disallowedTools takes any number of values and would swallow the prompt.
+      claude -p $pre --session-id $s --dangerously-skip-permissions --disallowedTools Edit Write NotebookEdit \
+        -- '/code-review medium' | tee $f
+      resume=(claude $pre -r $s --dangerously-skip-permissions --disallowedTools Edit Write NotebookEdit) ;;
+    kl|klb)
+      [[ $be == klb ]] && pre=(env $klb_env)
+      t="review ${br} $EPOCHSECONDS"
+      $pre kilo run --auto --title $t --command review uncommitted | tee $f
+      s=$($pre kilo session list --format json 2>/dev/null | jq -r --arg t $t '[.[] | select(.title == $t)][0].id')
+      resume=($pre kilo --auto -s $s) ;;
+    agy)
+      agy --mode auto --output-format json -p "$(kilo_review_prompt)" > $j
+      jq -r .response $j | tee $f
+      resume=(agy --mode auto --conversation $(jq -r .conversation_id $j)) ;;
+    ca)
+      env $ca_env cursor-agent -p --force --trust --output-format json "$(kilo_review_prompt)" > $j
+      jq -r .result $j | tee $f
+      resume=(env $ca_env cursor-agent --yolo --resume $(jq -r .session_id $j)) ;;
+  esac
+  if [[ ! -s $f ]]; then
+    print 'REVIEW FAILED: the reviewer produced no output; see this pane.' > $f
+    cmd_done review
+    print -P '\n%F{red}── review failed; this shell stays open ──%f\n'; exec zsh -i
+  fi
+  cmd_done review
+  print -P '\n%F{magenta}── review saved to '$f' · resuming the reviewer session; type here to talk to it ──%f\n'
+  exec $resume
+}
+
+cmd_send() {
+  (( $# == 2 )) || { print -u2 'usage: crew send BRANCH TEXT'; return 2 }
+  load $1
+  rex send -b $worker -- ${2//$'\n'/ }   # one line: a newline would submit early
+  sleep 0.3; rex send-key -b $worker enter
+}
+
+cmd_done() {
+  local b=$(git branch --show-current); [[ -n $b ]] || { print -u2 'crew done: not on a branch'; return 1 }
+  mkdir -p $root/done; : > $root/done/${b//\//__}${1:+:$1}
+}
+
+cmd_wait() {
+  local limit=${1:-540} start=$EPOCHSECONDS f; local -a hits
+  mkdir -p $root/done
+  while (( EPOCHSECONDS - start < limit )); do
+    hits=($root/done/*(N))
+    if (( $#hits )); then
+      for f in $hits; print -r -- ${${f:t}//__//}
+      rm -f $hits; return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+cmd_ls() {
+  local agents=$(claude agents --json 2>/dev/null || print '[]') b p pid
+  rex window ls --json | jq -r '.windows[] | .window_id as $w | .label as $l | (.layers // [])[].blocks[]? | [$w, $l, .block_id] | @tsv' |
+  while IFS=$'\t' read -r w l b; do
+    p=$(rex block call -b $b process 2>/dev/null) || continue
+    pid=$(jq -r '.foreground.pid // empty' <<<$p)
+    jq -nr --arg w $w --arg l $l --arg b $b --argjson p $p --argjson a $agents --arg pid "$pid" '
+      ($p.foreground.cwd // "") as $cwd
+      | ($a | map(select((.pid|tostring) == $pid)) | first) as $s
+      | [$l, $w, $b, ($p.foreground.argv0 // $p.foreground.name // "?"), $cwd,
+         ($s | if . then "\(.name) [\(.status)]" else "" end)] | @tsv'
+  done | while IFS=$'\t' read -r l w b prog cwd sess; do
+    print -r -- "$l	$w	$b	$prog	$cwd	$(git -C $cwd branch --show-current 2>/dev/null)	$sess"
+  done
+}
+
+cmd_adopt() {
+  (( $# >= 1 )) || { print -u2 'usage: crew adopt BLOCK [BACKEND]'; return 2 }
+  local p=$(rex block call -b $1 process)
+  wt=$(jq -er .foreground.cwd <<<$p) br=$(git -C $wt branch --show-current)
+  [[ -n $br ]] || { print -u2 "crew: $1 is not on a branch"; return 1 }
+  worker=$1 backend=${2:-cc} diff= reviewer=
+  win=$(rex window ls --json | jq -er --arg b $1 '.windows[] | select(any((.layers // [])[].blocks[]?; .block_id == $b)) | .window_id')
+  save; show $br
+}
+
+case $1 in
+  tab|review|send|done|wait|ls|adopt|show|_review) local c=$1; shift; cmd_$c "$@" ;;
+  *) sed -n '2,14s/^# \{0,1\}//p' $0; exit 2 ;;
+esac

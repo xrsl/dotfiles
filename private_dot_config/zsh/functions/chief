@@ -1,0 +1,21 @@
+# chief [cc|ccb|kl|klb|agy|ca] — start the Chief of Agents in this Rex tab (default cc). It plans, starts one worker
+# per task in its own tab via `crew` (~/.local/bin/crew), gets each one a fresh review, runs the gate, and reports here.
+#   cc / ccb   Claude, Enterprise / Bedrock      kl / klb   Kilo, own config / Bedrock
+#   agy        Antigravity (auto mode)            ca         cursor-agent
+# Workers and reviewers default to the same backend; ask the chief for another per task ("review 3 with agy").
+local be=${1:-cc}
+[[ $be == (cc|ccb|kl|klb|agy|ca) ]] || { print -u2 "chief: backend must be cc|ccb|kl|klb|agy|ca"; return 2 }
+[[ -n $REX_BLOCK ]] || { print -u2 'chief: run it inside a Rex pane'; return 1 }
+local label=$(rex session inspect --json | jq -r .label)
+rex window rename 'Chief of Agents' >/dev/null
+local brief="You are the chief. Read ~/.config/skillshare/agents/chief.md now and follow it for this whole session. CHIEF_BACKEND=$be."
+local -x CHIEF_BACKEND=$be
+case $be in
+  cc)  claude --agent chief --dangerously-skip-permissions --disallowedTools Edit Write NotebookEdit -n "Chief of Agents · $label" ;;
+  ccb) claude --agent chief --dangerously-skip-permissions --settings ~/.claude/settings.bedrock.json \
+         --disallowedTools Edit Write NotebookEdit -n "Chief of Agents · $label" ;;
+  kl)  kilo --auto --agent chief ;;
+  klb) KILO_CONFIG=~/.config/kilo/bedrock.json NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem kilo --auto --agent chief ;;
+  agy) agy --mode auto -i "$brief" ;;
+  ca)  NODE_EXTRA_CA_CERTS=~/.aws/ca-bundle.pem cursor-agent --yolo "$brief" ;;
+esac
