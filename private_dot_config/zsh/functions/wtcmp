@@ -1,2 +1,2 @@
-# wtcmp [cx|oc|co|pi] [args] — wtcm then push: commit, merge, push the target branch (agents as in wtc).
+# wtcmp [cc|ccb|cx|oc|co|pi] [haiku|sonnet|opus] [low|medium|high|xhigh|max] [args] — wtcm then push: commit, merge, push the target branch.
 wtcm "$@" && git push

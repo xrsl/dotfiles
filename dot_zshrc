@@ -237,6 +237,7 @@ precmd_functions+=(precmd_herdr_tab_branch)
 #   editors       vsc vscd zed
 #   GitHub        pr
 #   worktrunk     wtn wtc wtcp wtm wtcm wtcmp
+#   LLM           ask (lean one-shot or chat; cc|ccb model effort)
 #   mise & just   m
 #   1Password     oph lists them: opi* work · opp* personal
 #   work API      org_id org_slug
@@ -293,34 +294,6 @@ alias ccb='cc --settings ~/.claude/settings.bedrock.json'  # Claude on Bedrock
 alias ccbc='ccc --settings ~/.claude/settings.bedrock.json'  # continue session on Bedrock
 alias ccbm='CCM_SETTINGS=~/.claude/settings.bedrock.json ccm'  # Bedrock + opt-in MCP servers (ccm function)
 alias usage='just -f /Users/resulal/ghub/bedrock/justfile usage'  # Bedrock usage TUI
-# ccp: one-shot Claude call, like a raw API request. No tools, system prompt, settings,
-# skills or saved transcript; about 540 tokens of fixed overhead remain.
-#   ccp "question"    git diff | ccp "explain this"    ccp "question" -m opus
-# -m/--model takes haiku|sonnet|opus (all 5.5) or a full model id, anywhere in the args.
-ccp() {
-  local model=claude-haiku-5-5 input="" prompt
-  local -a words=()
-  while (( $# )); do
-    case $1 in
-      -m|--model) (( $# >= 2 )) || { print -u2 "ccp: $1 needs a model"; return 2; }
-                  model=$2; shift 2 ;;
-      --model=*)  model=${1#--model=}; shift ;;
-      *)          words+=("$1"); shift ;;
-    esac
-  done
-  # Pin aliases to 5.5; bare "opus"/"sonnet" would track whatever is newest.
-  case $model in
-    haiku)  model=claude-haiku-5-5 ;;
-    sonnet) model=claude-sonnet-5-5 ;;
-    opus)   model=claude-opus-5-5 ;;
-  esac
-  prompt="${words[*]}"
-  [[ -t 0 ]] || input=$(cat)
-  [[ -n $input ]] && prompt+=$'\n\n'"$input"
-  CLAUDECODE= MAX_THINKING_TOKENS=0 claude -p "$prompt" \
-    --no-session-persistence --model="$model" --tools='' \
-    --disable-slash-commands --setting-sources='' --system-prompt='' </dev/null
-}
 alias cx='codex --yolo'
 alias cxr='codex --yolo resume'
 alias cxb='just -f /Users/resulal/ghub/bedrock/justfile codex --yolo'  # Codex on Bedrock

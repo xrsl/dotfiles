@@ -15,11 +15,11 @@ case $llm in
         exit 2 ;;
 esac
 
+# An alias, never a model id: cc resolves it to the latest model, ccb through the
+# ANTHROPIC_DEFAULT_*_MODEL profiles in settings.bedrock.json.
 model=${WT_MODEL:-haiku}
 case $model in
-    haiku)  cc_model=claude-haiku-5-5 ;;
-    sonnet) cc_model=claude-sonnet-5-5 ;;
-    opus)   cc_model=claude-opus-5-5 ;;
+    haiku|sonnet|opus) ;;
     *)
         echo "wt commit: unknown WT_MODEL=$model (haiku|sonnet|opus)" >&2
         exit 2 ;;
@@ -44,7 +44,7 @@ case $prompt in
     *) want_cc= ;;
 esac
 
-# One-shot claude: no tools, settings, skills, system prompt or transcript. The ccb shell's
+# One-shot claude: no tools, settings, skills, system prompt, transcript or auto-memory (a repo's MEMORY.md would cost ~3.5k tokens a message). The ccb shell's
 # Bedrock env is dropped, so cc is the Anthropic login, never an AWS profile the SAML
 # role may not call; ccb reaches Bedrock only through its own settings file.
 claude_p() {
@@ -52,7 +52,7 @@ claude_p() {
         printf '%s\n' "$prompt" |
             env -u CLAUDE_CODE_USE_BEDROCK -u ANTHROPIC_MODEL -u ANTHROPIC_DEFAULT_HAIKU_MODEL \
                 -u ANTHROPIC_DEFAULT_SONNET_MODEL -u ANTHROPIC_DEFAULT_OPUS_MODEL \
-                CLAUDECODE= claude -p "$@" "--effort=$effort" \
+                CLAUDECODE= CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude -p "$@" "--effort=$effort" \
                 --no-session-persistence \
                 --tools='' \
                 --disable-slash-commands \
@@ -62,7 +62,7 @@ claude_p() {
         printf '%s\n' "$prompt" |
             env -u CLAUDE_CODE_USE_BEDROCK -u ANTHROPIC_MODEL -u ANTHROPIC_DEFAULT_HAIKU_MODEL \
                 -u ANTHROPIC_DEFAULT_SONNET_MODEL -u ANTHROPIC_DEFAULT_OPUS_MODEL \
-                CLAUDECODE= MAX_THINKING_TOKENS=0 claude -p "$@" \
+                CLAUDECODE= CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 MAX_THINKING_TOKENS=0 claude -p "$@" \
                 --no-session-persistence \
                 --tools='' \
                 --disable-slash-commands \
@@ -73,7 +73,7 @@ claude_p() {
 
 generate() {
     case $1 in
-        cc) claude_p --model="$cc_model" ;;
+        cc) claude_p --model="$model" ;;
         ccb) claude_p --settings="$HOME/.claude/settings.bedrock.json" --model="$model" ;;
         cx)
             printf '%s\n' "$prompt" |

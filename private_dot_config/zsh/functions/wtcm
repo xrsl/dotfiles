@@ -1,2 +1,7 @@
-# wtcm [cx|oc|co|pi] [args] — wtc then wtm: commit, then merge (agents as in wtc). Args go to wtc only.
-wtc "$@" && wtm ${1:+${${(M)1:#(cx|oc|co|pi)}}}
+# wtcm [cc|ccb|cx|oc|co|pi] [haiku|sonnet|opus] [low|medium|high|xhigh|max] [args] — commit, then merge (agents as in wtc).
+# Agent, model and effort apply to both messages; args go to the commit only.
+local llm model effort; local -a llm_rest
+_llmargs "$@"
+# local -x, not env: env runs the wt binary and skips the wt shell function, which does the cd after a merge.
+local -x WT_LLM=${llm:-$WT_LLM} WT_MODEL=${model:-$WT_MODEL} WT_EFFORT=${effort:-$WT_EFFORT}
+wt sc "${llm_rest[@]}" && wt merge

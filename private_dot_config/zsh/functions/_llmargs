@@ -1,0 +1,14 @@
+# _llmargs [cc|ccb|cx|oc|co|pi] [haiku|sonnet|opus] [low|medium|high|xhigh|max] [rest…] — shared by ask and wtc/wtcp/wtm/wtcm.
+# Sets the caller's llm, model, effort and llm_rest (the remaining args).
+# The caller declares `local llm model effort; local -a llm_rest` first, so nothing leaks global.
+llm= model= effort= llm_rest=()
+while (( $# )); do
+  case $1 in
+    cc|ccb|cx|oc|co|pi) llm=$1 ;;
+    haiku|sonnet|opus) model=$1 ;;
+    low|medium|high|xhigh|max) effort=$1 ;;
+    *) break ;;
+  esac
+  shift
+done
+llm_rest=("$@")

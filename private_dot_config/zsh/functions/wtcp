@@ -1,11 +1,6 @@
 # wtcp [cc|ccb|cx|oc|co|pi] [haiku|sonnet|opus] [low|medium|high|xhigh|max] [args] — commit and push with an LLM message.
-local -a env_vars
-while (( $# )); do
-  case $1 in
-    cc|ccb|cx|oc|co|pi) env_vars+=(WT_LLM=$1); shift ;;
-    haiku|sonnet|opus) env_vars+=(WT_MODEL=$1); shift ;;
-    low|medium|high|xhigh|max) env_vars+=(WT_EFFORT=$1); shift ;;
-    *) break ;;
-  esac
-done
-env "${env_vars[@]}" wt scp "$@"
+local llm model effort; local -a llm_rest
+_llmargs "$@"
+# local -x, not env: env runs the wt binary and skips the wt shell function, which does the cd after a merge.
+local -x WT_LLM=${llm:-$WT_LLM} WT_MODEL=${model:-$WT_MODEL} WT_EFFORT=${effort:-$WT_EFFORT}
+wt scp "${llm_rest[@]}"

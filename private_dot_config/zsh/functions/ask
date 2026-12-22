@@ -1,0 +1,24 @@
+# ask [cc|ccb] [haiku|sonnet|opus] [low|medium|high|xhigh|max] [prompt…] — lean Claude: no system prompt,
+# tools, skills, settings or MCP (~1k tokens a call, not a full session's ~50k). Default ccb / haiku / no thinking.
+# A prompt or piped stdin answers once (git diff | ask "summarize"); neither opens a chat (talk only, no tools).
+# A leading keyword is parsed as an option: quote the prompt (ask "high five").
+local llm model effort; local -a llm_rest
+_llmargs "$@"
+case ${llm:=ccb} in cc|ccb) ;; *) print -u2 "ask: $llm unsupported (cc|ccb)"; return 2 ;; esac
+local -a flags=(--model=${model:-haiku} --tools= --disable-slash-commands --setting-sources= --system-prompt=)
+local settings='{}'
+[[ $llm == ccb ]] && settings=$(<$HOME/.claude/settings.bedrock.json)
+local think=MAX_THINKING_TOKENS=0
+[[ -n $effort ]] && { flags+=(--effort=$effort); think=; }
+if (( $#llm_rest )) || [[ ! -t 0 ]]; then
+  flags+=(-p --no-session-persistence ${llm_rest:+"$llm_rest[*]"})
+else
+  # --setting-sources= also drops the statusLine; a chat takes it back (it runs locally, no tokens).
+  settings=$(jq -c --slurpfile u $HOME/.claude/settings.json '. + ($u[0] | if .statusLine then {statusLine} else {} end)' <<<$settings)
+fi
+flags+=(--settings=$settings)
+# Drop the shell's Bedrock env so cc is the Anthropic login; ccb gets it back from its settings file.
+# --setting-sources= leaves auto-memory on: a repo's MEMORY.md index would add ~3.5k tokens a call.
+env -u CLAUDE_CODE_USE_BEDROCK -u ANTHROPIC_MODEL -u ANTHROPIC_DEFAULT_HAIKU_MODEL \
+    -u ANTHROPIC_DEFAULT_SONNET_MODEL -u ANTHROPIC_DEFAULT_OPUS_MODEL \
+    CLAUDECODE= CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 $think claude "${flags[@]}"

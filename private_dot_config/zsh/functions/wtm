@@ -1,2 +1,6 @@
-# wtm [cx|oc|co|pi] [args] — wt merge with an LLM message (agents as in wtc).
-case $1 in cx|oc|co|pi) WT_LLM=$1 wt merge "${@:2}" ;; *) wt merge "$@" ;; esac
+# wtm [cc|ccb|cx|oc|co|pi] [haiku|sonnet|opus] [low|medium|high|xhigh|max] [args] — wt merge with an LLM message (agents as in wtc).
+local llm model effort; local -a llm_rest
+_llmargs "$@"
+# local -x, not env: env runs the wt binary and skips the wt shell function, which does the cd after a merge.
+local -x WT_LLM=${llm:-$WT_LLM} WT_MODEL=${model:-$WT_MODEL} WT_EFFORT=${effort:-$WT_EFFORT}
+wt merge "${llm_rest[@]}"
