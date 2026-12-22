@@ -2,14 +2,14 @@
 #   cz       chezmoi status (live vs source drift); a ✓ line when there is none
 #   cz s [path…]  same as cz (status); paths limit the status
 #   cz p     PULL: remote → source → live files (overwrites live edits); prints the commits pulled and files applied
-#   cz P [path…]  PUSH: pull, then hunk review (- = repo copy, + = your live file), confirm, live files → source → remote; paths limit both the review and the push; warns when the source itself holds uncommitted edits
+#   cz P [path…]  PUSH: pull, then live files → source → remote, no prompts (run cz d first to look); paths limit the re-add; leftover edits made in the source itself are committed too
 #   cz ls    managed files (no dirs) as ~/… paths, ready to copy
 #   cz d [path…]  hunk: - = live file, + = repo copy (what `cz p` / apply would write over live)
 #   cz …     anything else passes straight to chezmoi
 # Progress lines go to stderr in `just ci` style: green ✓ + grey summary, grey detail lines, yellow ▲, red ✗ + output.
 local ok=$'\e[32m✓\e[0m \e[2m' warn=$'\e[33m▲ ' bad=$'\e[31m✗ ' dim=$'\e[2m' off=$'\e[0m' out before line d
 local -a lines
-if [[ $1 == [pP] ]]; then   # P pulls too, so its review and push start from the remote's latest
+if [[ $1 == [pP] ]]; then   # P pulls too, so its push starts from the remote's latest
   before=$(chezmoi git -- rev-parse HEAD) || return
   out=$(chezmoi git -- pull --autostash --rebase --quiet 2>&1) \
     || { print -rl -- "${bad}pull failed$off" "$out" >&2; return 1; }
@@ -37,33 +37,23 @@ case $1 in
     fi ;;
   P)
     shift
-    d=$(chezmoi diff --reverse --no-pager "$@") || return
-    if [[ -z $d ]]; then   # live = source, but edits made in the source itself sit uncommitted and re-add never sees them
-      out=$(chezmoi git -- status --short) || return
-      if [[ -n $out ]]; then
-        print -r -- "${warn}source has uncommitted changes, made in the source, not live: cz git -- commit$off" >&2
-        for line in ${(f)out}; print -r -- "    $dim$line$off" >&2
-      else
-        print -r -- "${ok}nothing to push: live files match source$off" >&2
-      fi
-      return
-    fi
-    local k=$'%F{yellow}cz P:%f  %F{red}- repo copy%f  →  %F{green}+ your live file%f'
-    print -P "$k"
-    print -r -- "$d" | hunk patch || return
-    print -P "$k"
-    read -q "?push the + side live → source → remote? [y/N] " || { echo; print -r -- "${dim}nothing pushed$off" >&2; return; }
-    echo
     before=$(chezmoi git -- rev-parse HEAD)
-    out=$(chezmoi re-add "$@" 2>&1) || { print -rl -- "${bad}re-add failed$off" "$out" >&2; return 1; }
+    out=$(chezmoi re-add "$@" 2>&1) || { print -rl -- "${bad}re-add failed$off" "$out" >&2; return 1; }  # autoCommit commits it
+    lines=(${(f)"$(chezmoi git -- status --porcelain | cut -c4-)"})   # leftovers: edits made in the source itself
+    if (( $#lines )); then
+      out=$({ chezmoi git -- add -A && chezmoi git -- commit --quiet -m "Update ${(j:, :)lines}"; } 2>&1) \
+        || { print -rl -- "${bad}commit failed$off" "$out" >&2; return 1; }
+    fi
     out=$(chezmoi git -- push --quiet 2>&1) || { print -rl -- "${bad}push failed$off" "$out" >&2; return 1; }  # no-op when autoPush already did it
     lines=(${(f)"$(chezmoi git -- log --reverse --format='%h %s' $before..HEAD)"})
     if (( $#lines )); then
       print -r -- "${ok}pushed $#lines commit(s)$off" >&2
       for line in $lines; print -r -- "    $dim$line$off" >&2
     else
-      print -r -- "${warn}nothing committed: re-add skips templates; change those with chezmoi edit$off" >&2
-    fi ;;
+      print -r -- "${ok}nothing to push: live files match source$off" >&2
+    fi
+    [[ -z $(chezmoi diff --reverse --no-pager "$@") ]] \
+      || print -r -- "${warn}live still differs: re-add skips templates; change those with chezmoi edit$off" >&2 ;;
   ls)   chezmoi managed --include=files --path-style absolute | sed "s|^$HOME|~|" ;;
   d)    shift
         d=$(chezmoi diff --no-pager "$@") || return
