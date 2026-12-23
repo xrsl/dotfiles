@@ -122,7 +122,7 @@ gitleaks = "latest"
 antigravity-cli = "latest"
 "github:anthropics/anthropic-cli" = "latest"
 "github:protonpass/pass-cli" = "latest"
-azure = "latest"
+azure = { version = "latest", postinstall = "az extension add --name azure-devops --upgrade --yes" }  # extensions live in ~/.azure, outside mise
 
 [env]
 UV_SYSTEM_CERTS = "1"
