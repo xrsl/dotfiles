@@ -1,6 +1,5 @@
 # m — mise without the leftovers. Usage in the dotfiles README ("mise: m"):
 #   m up [tool…]                         pull dotfiles, install + upgrade everything, clean; with tools, upgrade only those, clean
-#                                        on the Mac, then the same in the VM when it runs
 #   m add tool… [mac|linux|linux/x64]    add to the global config (OS words gate it to those machines)
 #   m rm tool…                           remove everywhere, no leftovers
 #   m x tool[@ver] args…                 run once without touching config
@@ -161,6 +160,9 @@ fi
       !skip' $lock > $lock.tmp && mv $lock.tmp $lock
   }
   if [[ $cmd == up ]]; then
+    # A full disk mid-upgrade leaves tools missing: old versions pruned, new ones not in the lock yet.
+    free=$(df -Pk $HOME | awk 'NR == 2 { print int($4 / 1048576) }')
+    (( free >= 3 )) || { echo "m up: only ${free} GB free, need 3; free some disk space first" >&2; exit 1; }
     if (( ! $# )); then
       chezmoi update  # config.toml as the other machines left it
       # the lock is per machine (chezmoiignore'd): tools removed elsewhere stay pinned in it, and `mise prune` then keeps them
@@ -209,13 +211,3 @@ fi
   rm -rf $data/downloads/*(N)
   mise reshim || true  # panics on some mise versions; harmless to skip
 )
-local rc=$?
-
-# The Mac drives: repeat the same m up in the VM (`ssh vm`, tart-ubuntu). `tart ip` fails at once when the VM is off
-# or this Mac has none; ssh itself would wait 60s. zsh -i: m is autoloaded by .zshrc.
-if [[ $cmd == up && $OSTYPE == darwin* ]] && tart ip ubuntu >/dev/null 2>&1; then
-  print -P "%F{8}── vm%f"
-  local remote="m up ${(j: :)${(q)@}}"
-  ssh -t vm "zsh -ic ${(qq)remote}" || { print -u2 "m up: failed in the VM"; rc=1 }
-fi
-return $rc

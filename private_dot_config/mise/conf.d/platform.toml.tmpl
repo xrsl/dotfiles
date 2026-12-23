@@ -1,0 +1,3 @@
+# mise.lock is per machine, so lock only this machine's platform. Unset, mise locks 7 and downloads files to verify them.
+[settings]
+lockfile_platforms = ["{{ .chezmoi.os | replace "darwin" "macos" }}-{{ .chezmoi.arch | replace "amd64" "x64" }}"]

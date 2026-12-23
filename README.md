@@ -20,8 +20,8 @@ The bootstrap order is:
 6. a fresh login Zsh
 
 Homebrew state is declared in `~/.config/homebrew/Brewfile`. Developer tools and
-runtimes are declared in `~/.config/mise/config.toml` and pinned across macOS and
-Linux ARM64 by `~/.config/mise/mise.lock`.
+runtimes are declared in `~/.config/mise/config.toml`. Each machine pins its own versions in
+`~/.config/mise/mise.lock`, for its own platform only (`conf.d/platform.toml`).
 
 The terminal font is `font-jetbrains-mono-nerd-font`; Ghostty uses
 `JetBrainsMono Nerd Font Mono`.
@@ -134,7 +134,7 @@ Finding tools: `m q` searches descriptions, so `m q pager` finds `delta`. When n
 
 `m add` and `m rm` save `~/.config/mise/config.toml` with `chezmoi re-add`, so auto-push ships the change to every machine. The next `m up` on another machine applies it. `mise.lock` is per machine and not tracked.
 
-On the Mac, `m up` then runs the same `m up` in the VM (`ssh vm`), so one command upgrades both. It skips the VM when it is off. In the VM, `m up` upgrades only the VM.
+`m up` upgrades only the machine you run it on. It stops before changing anything when less than 3 GB of disk space is free.
 
 What `m up` cleans:
 
