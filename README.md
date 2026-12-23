@@ -134,6 +134,8 @@ Finding tools: `m q` searches descriptions, so `m q pager` finds `delta`. When n
 
 `m add` and `m rm` save `~/.config/mise/config.toml` with `chezmoi re-add`, so auto-push ships the change to every machine. The next `m up` on another machine applies it. `mise.lock` is per machine and not tracked.
 
+On the Mac, `m up` then runs the same `m up` in the VM (`ssh vm`), so one command upgrades both. It skips the VM when it is off. In the VM, `m up` upgrades only the VM.
+
 What `m up` cleans:
 
 - versions replaced by the upgrade (mise only schedules them for a later run)
