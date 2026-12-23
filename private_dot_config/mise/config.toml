@@ -122,6 +122,7 @@ gitleaks = "latest"
 antigravity-cli = "latest"
 "github:anthropics/anthropic-cli" = "latest"
 "github:protonpass/pass-cli" = "latest"
+azure = "latest"
 
 [env]
 UV_SYSTEM_CERTS = "1"
