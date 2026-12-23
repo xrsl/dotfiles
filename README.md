@@ -64,7 +64,7 @@ sudo apt-get install -y ca-certificates curl git zsh build-essential
 curl -fsSL https://mise.run | sh
 export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
 MISE_NO_CONFIG=1 mise exec chezmoi@latest -- chezmoi init --apply https://github.com/xrsl/dotfiles.git
-mise install --locked
+mise install
 chsh -s "$(command -v zsh)"
 exec zsh -l
 ```
@@ -85,7 +85,7 @@ git clone https://github.com/xrsl/dotfiles.git ~/.local/share/chezmoi
 MISE_NO_CONFIG=1 mise exec chezmoi@latest -- chezmoi init
 MISE_NO_CONFIG=1 mise exec chezmoi@latest -- chezmoi apply --verbose
 mise trust ~/.config/mise/config.toml
-mise install --locked
+mise install
 exec zsh -l
 ```
 

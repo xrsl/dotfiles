@@ -49,7 +49,7 @@ if command -v brew >/dev/null 2>&1; then
 fi
 
 echo "Installing mise tools..."
-"$MISE_BIN" install --locked
+"$MISE_BIN" install
 
 echo "Bootstrap complete. Starting a fresh login shell."
 exec "$(command -v zsh)" -l
