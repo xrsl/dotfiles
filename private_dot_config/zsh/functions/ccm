@@ -4,6 +4,7 @@
 #   No server named → fzf multi-pick (Tab picks several, Esc cancels). Claude's own flags pass through:
 #   ccm sentry posthog -w fix-x   two servers, in a new Claude worktree
 #   ccm -r                        pick servers, then resume a session (ccm -c continues the last one)
+#   ccm gmail                     claude.ai connectors too, by name (spaces → dashes); mail ones run in auto mode, not bypass
 #   ccbm …                        the same on Bedrock (alias: CCM_SETTINGS=~/.claude/settings.bedrock.json)
 local defs=$(yq -o=json '.servers' ~/.config/skillshare/mcp.yaml | jq -c \
   --argjson d "$(yq -o=json '.mcp.targets // []' ~/.config/skillshare/config.yaml)" '
@@ -11,13 +12,24 @@ local defs=$(yq -o=json '.servers' ~/.config/skillshare/mcp.yaml | jq -c \
     | .value |= ({type: (if .url then "http" else "stdio" end)} + ({url, command, args,
         headers: (.headers | if . then map_values(if type == "object" then "${\(.fromEnv)}" else . end) else null end)}
         | with_entries(select(.value != null)))))')
-local names=(${(f)"$(jq -r 'keys[]' <<<$defs)"}) pick=() settings=()
+local names=(${(f)"$(jq -r 'keys[]' <<<$defs)"}) pick=() settings=() perm=(--dangerously-skip-permissions) conn='{}'
+# claude.ai connectors ever connected, as {gmail: "claude.ai Gmail"}; mcp.yaml wins a shared name. Bedrock can't load them.
+[[ -z $CCM_SETTINGS ]] && conn=$(jq -c --argjson d "$defs" '[.claudeAiMcpEverConnected[]?
+  | {key: (ltrimstr("claude.ai ") | ascii_downcase | gsub(" "; "-")), value: .}] | from_entries
+  | with_entries(select(.key | in($d) | not))' ~/.claude.json)
+names+=(${(f)"$(jq -r 'keys[]' <<<$conn)"})
 while (( $# )) && (( ${names[(Ie)$1]} )); do pick+=$1; shift; done
 (( $#pick )) || pick=(${(f)"$(print -l $names | fzf -m --prompt='mcp> ' --header='Tab picks several · Enter starts · Esc cancels')"})
 (( $#pick )) || return 1
 [[ -n $CCM_SETTINGS ]] && settings=(--settings $CCM_SETTINGS)
+# Connectors are all or nothing, so turn them on and deny the ones not picked.
+local on=$(jq -c '[.[$ARGS.positional[]] | values]' --args $pick <<<$conn)
+[[ $on == '["'* ]] && settings=(--settings "$(jq -c --argjson on "$on" '{env: {ENABLE_CLAUDEAI_MCP_SERVERS: "true"},
+  deniedMcpServers: [.claudeAiMcpEverConnected[] | select(IN($on[]) | not) | {serverName: .}]}' ~/.claude.json)")
+# Mail is text from strangers: have auto mode's classifier review the actions instead of skipping every check.
+(( ${pick[(Ie)gmail]} || ${pick[(Ie)microsoft-365]} )) && perm=(--permission-mode auto)
 # Graylog wants Basic base64("<key>:token"); build it from 1Password only when graylog is picked.
 (( ${pick[(Ie)graylog]} )) && [[ -z $GRAYLOG_AUTH_HEADER ]] && local -x GRAYLOG_AUTH_HEADER="Basic $(printf '%s:token' \
   "$(op read --account blackwoodseven.1password.eu op://Employee/GRAYLOG_API_KEY/credential)" | base64)"
-claude --dangerously-skip-permissions $settings \
+claude $perm $settings \
   --mcp-config "$(jq -c '{mcpServers: with_entries(select(.key | IN($ARGS.positional[])))}' --args $pick <<<$defs)" "$@"

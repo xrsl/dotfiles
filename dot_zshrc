@@ -287,7 +287,7 @@ alias gcl="git log --graph --decorate --format='%C(yellow)%h %C(blue)%<(14,trunc
 alias ghr="gh repo view --web"  # open current repo in browser
 
 # Agents
-# claude.ai connectors are off in Claude settings; one session with them: cc --settings '{"env":{"ENABLE_CLAUDEAI_MCP_SERVERS":"true"}}'
+# claude.ai connectors (Gmail…) are off in Claude settings; ccm lists them and turns on the picked ones for one session
 alias cc='claude --dangerously-skip-permissions'
 alias ccc='claude -c --dangerously-skip-permissions'
 alias ccb='cc --settings ~/.claude/settings.bedrock.json'  # Claude on Bedrock
