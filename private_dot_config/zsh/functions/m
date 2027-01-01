@@ -181,7 +181,7 @@ fi
       done
     fi
     # a locked version that isn't installed makes `mise upgrade TOOL` say "up to date" and keep the old pin
-    mise install
+    mise install || echo "m up: some tools failed to install (above); upgrading the rest" >&2
     # --prune: remove replaced versions now; upgrade.prune_after only schedules them for a later run
     mise upgrade --prune "$@"
     # versions nothing selects anymore. mise keeps the ones a running process started from;
