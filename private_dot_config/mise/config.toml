@@ -16,7 +16,6 @@ circleci = { version = "latest", prerelease = "true", os = ["macos"] }
 "npm:@openai/codex-security" = "latest"
 colima = { version = "latest", os = ["macos"] }
 "npm:@upstash/context7-mcp" = "latest"
-copilot = { version = "latest", os = ["macos"] }
 crane = "latest"
 crush = { version = "latest", os = ["macos"] }
 "npm:ctx7" = "latest"

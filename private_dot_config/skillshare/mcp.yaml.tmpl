@@ -9,10 +9,10 @@ servers:
     url: https://mcp.context7.com/mcp
     headers:
       CONTEXT7_API_KEY: {fromEnv: CONTEXT7_API_KEY}  # exported by ~/.zshenv; agents started outside a shell won't see it
-    targets: [claude, vscode, copilot, pi]
+    targets: [claude, vscode, pi]
   notion:
     url: https://mcp.notion.com/mcp
-    targets: [vscode, copilot, pi, antigravity]  # Claude gets it only through ccm
+    targets: [vscode, pi, antigravity]  # Claude gets it only through ccm
 {{- if hasKey . "ado_org" }}
   ado:
     # Default auth is an interactive Microsoft sign-in on first use. `--authentication azcli` would need a real `az` on
@@ -20,7 +20,7 @@ servers:
     # -d keeps the tool list to what ~/ghub/ado/justfile uses; add pipelines, wiki, search, test-plans as needed.
     command: npx
     args: ["-y", "@azure-devops/mcp", {{ .ado_org | quote }}, "-d", "core", "work", "work-items", "repositories"]
-    targets: [vscode, copilot, pi]  # Claude gets it only through ccm
+    targets: [vscode, pi]  # Claude gets it only through ccm
 {{- end }}
   linear:
     url: https://mcp.linear.app/mcp

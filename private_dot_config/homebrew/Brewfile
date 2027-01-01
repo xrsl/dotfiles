@@ -1,48 +1,15 @@
-tap "bufbuild/buf"
-tap "coin-or-tools/coinor"
-tap "tsonglew/dutis"
-# NaCl networking and cryptography library
-brew "libsodium"
-# GNU internationalization (i18n) and localization (l10n) library
-brew "gettext"
-# C/C++ and Java libraries for Unicode and globalization
-brew "icu4c@78"
-# Versatile and fast Unicode/ASCII/ANSI graphics renderer
-brew "chafa"
-# Cross-platform make
-brew "cmake"
-# Play, record, convert, and stream select audio and video codecs
-brew "ffmpeg"
-# GNU compiler collection
-brew "gcc"
+# Git diff pager; mise has no Intel Mac build
+brew "git-delta"
 # Git extension for versioning large files
 brew "git-lfs"
-# Graph visualization software from AT&T and Bell Labs
-# Tools and libraries to manipulate images in select formats
-brew "imagemagick"
-# C library of Git core methods that is re-entrant and linkable
+# C library of Git core methods, linked by gitui
 brew "libgit2"
-# Postgres C API library
-brew "libpq", link: true
-# Free/open-source library for nonlinear optimization
-brew "nlopt"
 # Package compiler and linker metadata toolkit
 brew "pkgconf"
-# Cross-platform library for audio I/O
-brew "portaudio"
-# Display directories as trees (with optional color/HTML output)
-brew "tree"
-# Simple terminal image viewer written in Rust
-brew "viu"
-# Free and open-source web browser
-cask "chromium"
-# Universal database tool and SQL client
-cask "dbeaver-community"
-# Offline voice-to-text dictation app with AI enhancement
-cask "fluidvoice"
+cask "aldente"
+cask "font-fontawesome"
+cask "font-hack-nerd-font"
 cask "font-jetbrains-mono-nerd-font"
-cask "font-noto-emoji"
-# Open-source screen recorder built with web technology
-cask "kap"
-# Get up and running with large language models locally
-
+cask "font-juliamono"
+cask "font-linux-libertine"
+cask "syncthing-app"

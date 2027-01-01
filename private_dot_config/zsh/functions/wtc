@@ -1,5 +1,5 @@
-# wtc [cc|ccb|cx|oc|co|pi] [haiku|sonnet|opus] [low|medium|high|xhigh|max] [args] — commit with an LLM message.
-# Default cc (latest Haiku, Bedrock Haiku via ccb if it fails); cx=codex, oc=opencode, co=copilot, pi=local qwen.
+# wtc [cc|ccb|cx|oc|pi] [haiku|sonnet|opus] [low|medium|high|xhigh|max] [args] — commit with an LLM message.
+# Default cc (latest Haiku, Bedrock Haiku via ccb if it fails); cx=codex, oc=opencode, pi=local qwen.
 local llm model effort; local -a llm_rest
 _llmargs "$@"
 # local -x, not env: env runs the wt binary and skips the wt shell function, which does the cd after a merge.

@@ -16,7 +16,7 @@ local cmd=${1:-}; (( $# )) && shift
 case $cmd in
   ls)
     # Claude Code reads ~/.claude/skills (and synced/, its claude.ai account skills). Codex, Pi, OpenCode, Kilo,
-    # Copilot, Cursor, Crush and Grok read ~/.agents/skills; Cursor, OpenCode and Crush read ~/.claude/skills too.
+    # Cursor, Crush and Grok read ~/.agents/skills; Cursor, OpenCode and Crush read ~/.claude/skills too.
     local cj=$(skillshare analyze claude --json --no-tui 2>/dev/null) uj=$(skillshare analyze universal --json --no-tui 2>/dev/null)
     local cl=(~/.claude/skills/*(N-/:t)) ag=(~/.agents/skills/*(N-/:t)) dir s md fm extra=()
     local known=(${(f)"$(jq -r '.targets[].skills[].name' <<<"$cj$uj")"})
@@ -58,7 +58,7 @@ case $cmd in
         ($rows | group_by(.group)[] | sort_by(-.d)
           | "G\t\(["claude.ai account", "tool-installed", "yours · upstream"][.[0].group] + "   ")\t\(map(.d) | add | k)/turn\t\(if .[0].group == 0 then "off: claude.ai/customize/skills/yours" else "" end)",
             (.[] | "R\t\(.name | rpad($w))\t\(.d | tostring | lpad(4))\t\(.d | bar | rpad(10))\t\(.b | k | lpad(5))\t\(if .d >= $wd then 1 else 0 end)\t\(if .b >= $wb then 1 else 0 end)\t\(.where | rpad(9))\t\(.owner)")),
-        ($rows | map(.where) | unique | map({all: "all = Claude Code, Codex, Pi, OpenCode, Kilo, Copilot, Cursor, Crush, Grok",
+        ($rows | map(.where) | unique | map({all: "all = Claude Code, Codex, Pi, OpenCode, Kilo, Cursor, Crush, Grok",
             Claude: "Claude = Claude Code only", "~/.claude": "~/.claude = Claude Code, Cursor, OpenCode, Crush",
             "~/.agents": "~/.agents = every agent but Claude Code", "?": "? = no client reads it"}[.]) | if length > 0 then "L\t" + join(" · ") else empty end)
     ')"})

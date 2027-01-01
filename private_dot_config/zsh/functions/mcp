@@ -37,7 +37,7 @@ local -a at
 case $cmd in
   add)
     if (( ! $# )); then
-      print -r -- $'  new-server:\n    url: https://example.com/mcp  # or, for stdio: command: npx + args: [-y, pkg]\n    # targets: [claude, vscode, copilot, pi]  # default: config.yaml mcp.targets, no claude (ccm only)\n    # headers: {Authorization: {fromEnv: SOME_VAR}}  # never a literal key: the dotfiles repo is public' >>$tmpl
+      print -r -- $'  new-server:\n    url: https://example.com/mcp  # or, for stdio: command: npx + args: [-y, pkg]\n    # targets: [claude, vscode, pi]  # default: config.yaml mcp.targets, no claude (ccm only)\n    # headers: {Authorization: {fromEnv: SOME_VAR}}  # never a literal key: the dotfiles repo is public' >>$tmpl
       line=$(( $(wc -l <$tmpl) - 3 ))
     else
       local name=$1 url= claude=0 cmdv=(); shift
