@@ -2,8 +2,6 @@
 brew "git-delta"
 # Git extension for versioning large files
 brew "git-lfs"
-# C library of Git core methods, linked by gitui
-brew "libgit2"
 # Package compiler and linker metadata toolkit
 brew "pkgconf"
 cask "aldente"
