@@ -1,4 +1,7 @@
-# md [dir] — Markdown browser: an fzf file list on the left, rexmd rendering the file under the cursor on the right.
+# md [DIR | FILE | WORD]... — Markdown browser: an fzf file list on the left, rexmd rendering the file under the cursor
+# on the right. DIRs are where to look (default: here). FILEs come first in the list and the first one fills the tab
+# (Esc shows the list); one from outside this directory brings its neighbours along. Anything else is the search to
+# start with: md docs setup lists docs/ narrowed to "setup".
 # Focus stays on the rexmd pane, so it isn't drawn faded; ~/.config/rex/init.lua sends its up / down to the list, makes
 # Enter fill the tab with it (Esc shrinks it back) and / focus the list for a search. cmd+= / cmd+- / cmd+0 zoom rexmd
 # and init.lua keeps that zoom in ~/.local/state/md-zoom, which every md starts at. Esc closes md, as does q; ctrl+c
@@ -31,11 +34,21 @@ if [[ $1 == --preview ]]; then
     sleep 0.2
   done
 fi
-local -a where
-(( $# )) && where=(. "$1")  # without a dir, fd prints paths without a "./" prefix
-local -a list=(fd -HI -e md -e mdown -e mkdn -e mkd -e markdown $where)
-first=$($list | head -1)
-[[ -n $first ]] || { print -u2 'md: no Markdown files here'; return 1 }
+local -a files dirs words list
+local arg
+for arg; do
+  if [[ -d $arg ]]; then dirs+=("$arg")
+  elif [[ -f $arg ]]; then files+=("${${arg:a}#$PWD/}")  # as fd prints it, so md-list can drop the repeat
+  else words+=("$arg"); fi
+done
+[[ -z $dirs && $files[1] == /* ]] && dirs=("${files[1]:h}")
+# Hidden and ignored files too, but not installed packages and caches.
+list=(fd -HI -E .git -E .venv -E node_modules -E '.*_cache' -e md -e mdown -e mkdn -e mkd -e markdown)
+(( $#dirs )) && list+=(. $dirs)  # without a dir, fd prints paths without a "./" prefix
+md-list() { { (( $#files )) && print -rl -- $files; $list } | awk '!seen[$0]++ { print; fflush() }' }
+if [[ -n $words ]]; then first=$(md-list | fzf --filter "$words" | head -1)
+else first=$(md-list | head -1); fi
+[[ -n $first ]] || { print -u2 "md: no Markdown files here${words:+ match \"$words\"}"; return 1 }
 ln -sfn ${first:a} $link
 R=$($rex split -b $REX_BLOCK --shell none --label md-preview --json -- zsh -ic 'md --preview "$1"' md $link |
   jq -r '.block_ids[0]') || return
@@ -44,8 +57,9 @@ trap "${(q)rex} block close $R 2>/dev/null; rm -f ${(q)link} ${(q)link:r}.{view,
 $rex do -e "rex.session.focus_block{block_id='$R'}"
 # List 35%, preview 65%. Not split --ratio: the app's Autobalance evens a new split out, but not a resize.
 $rex do -e "rex.session.resize_pane{before_block_id='$REX_BLOCK',after_block_id='$R',direction='horizontal',ratio=0.35}"
+(( $#files )) && $rex do -e "rex.session.zoom_block{block_id='$R',zoom=true}"
 # fzf reads {…} in a --bind as its own placeholders, so the Lua reaches the bind through the environment.
-$list | MD_OPEN="rex.session.zoom_block{block_id='$R',zoom=true} rex.session.focus_block{block_id='$R'}" \
-  fzf --prompt 'md> ' --height=100% --no-preview \
+md-list | MD_OPEN="rex.session.zoom_block{block_id='$R',zoom=true} rex.session.focus_block{block_id='$R'}" \
+  fzf --prompt 'md> ' --query "$words" --height=100% --no-preview \
   --bind "focus:execute-silent:ln -sfn \"\$(realpath {})\" $link" \
   --bind "enter:execute-silent:${(q)rex} do -e \"\$MD_OPEN\""
