@@ -106,7 +106,7 @@ ori = { version = "latest", os = ["macos"] }
 "github:findyourexit/excise" = "latest"
 fnox = "latest"
 "npm:mint" = { version = "latest", os = ["macos"] }
-cargo-deny = "latest"
+cargo-deny = { version = "latest", os = ["macos/arm64", "linux"] }  # no Intel Mac release asset
 dust = "latest"
 gitleaks = "latest"
 "aqua:noborus/ov" = "latest"
