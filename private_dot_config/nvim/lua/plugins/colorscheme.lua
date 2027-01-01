@@ -8,7 +8,7 @@ return {
     "catppuccin/nvim",
     name = "catppuccin",
     opts = {
-      flavour = "mocha", -- same palette ghostty and herdr already draw; base is #1e1e2e in both
+      flavour = "mocha", -- same palette herdr already draws; base is #1e1e2e in both
       no_italic = true,
       term_colors = true, -- :terminal buffers inherit the same 16 colors
       color_overrides = {

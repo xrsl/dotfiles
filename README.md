@@ -23,10 +23,9 @@ Homebrew state is declared in `~/.config/homebrew/Brewfile`. Developer tools and
 runtimes are declared in `~/.config/mise/config.toml`. Each machine pins its own versions in
 `~/.config/mise/mise.lock`, for its own platform only (`conf.d/platform.toml`).
 
-The terminal font is `font-jetbrains-mono-nerd-font`; Ghostty uses
-`JetBrainsMono Nerd Font Mono`.
+The terminal font is `font-jetbrains-mono-nerd-font`.
 
-Copy-on-select is enabled in Ghostty (`copy-on-select = true`) and in Rex. Rex
+Copy-on-select is enabled in Rex. Rex
 has no config-file option for it, so `run_onchange_after_rex-prefs.sh.tmpl`
 sets the macOS pref `Workspace.terminalCopyOnSelect` on `com.superlogical.rex`
 (restart Rex to apply). It also resets `Workspace.tabBarEdge` to the default:
@@ -150,7 +149,7 @@ The code is one file in this repository: `private_dot_config/zsh/functions/m`. c
 
 ## Fonts
 
-Terminal font: **JetBrains Mono Nerd Font** (Ghostty uses `JetBrainsMono Nerd Font Mono`).
+Terminal font: **JetBrains Mono Nerd Font**.
 
 ```bash
 # macOS

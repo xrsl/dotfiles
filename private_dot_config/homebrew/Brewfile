@@ -42,8 +42,6 @@ cask "dbeaver-community"
 cask "fluidvoice"
 cask "font-jetbrains-mono-nerd-font"
 cask "font-noto-emoji"
-# Terminal emulator that uses platform-native UI and GPU acceleration
-cask "ghostty"
 # Open-source screen recorder built with web technology
 cask "kap"
 # Get up and running with large language models locally

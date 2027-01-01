@@ -30,7 +30,6 @@ fd = "latest"
 "github:sinelaw/fresh" = { version = "latest", matching = "fresh-editor-" }  # releases also ship fresh-gui
 fzf = "latest"
 gh = "latest"
-"github:rikeda71/ghostty-pane-splitter" = { version = "latest", os = ["macos"] }
 "github:hjr265/gittop" = "latest"
 glow = "latest"
 go = { version = "latest", os = ["macos"] }
