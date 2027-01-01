@@ -102,7 +102,7 @@ Use `m` instead of `mise` for everything that changes tools. It cleans up after 
 
 ```bash
 m up                     # pull dotfiles, install what config wants, upgrade everything, clean
-m up delta               # upgrade only these tools, then clean (a partial name works: m up skil)
+m up delta               # install anything missing, upgrade only these tools, then clean (a partial name works: m up skil)
 m add <tool>             # add to the global config, latest version
 m add <tool> mac         # same, but install only on macOS (also: linux, linux/x64, macos/arm64)
 m rm <tool>              # remove from config, every installed version, cache and lock entry
