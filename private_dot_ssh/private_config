@@ -1,5 +1,5 @@
 Include config.local
-Include ~/.colima/ssh_config
+Include ~/.config/colima/ssh_config
 
 # omac over local Wi-Fi via mDNS. For away-from-home, switch HostName to Tailscale MagicDNS name.
 Host omac

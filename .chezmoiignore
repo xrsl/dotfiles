@@ -4,7 +4,7 @@ bootstrap.sh
 .ssh/config.local
 {{ if ne .chezmoi.os "darwin" }}
 Library
-.colima
+.config/colima
 # VMs are ssh targets, not clients
 .ssh/config
 {{ end }}
