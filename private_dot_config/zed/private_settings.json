@@ -63,6 +63,7 @@
     "basher": true,
     "rumdl": true,
     "codebook": false,
+    "catppuccin": true,
     "material-icon-theme": true,
     "git-firefly": true
   },
