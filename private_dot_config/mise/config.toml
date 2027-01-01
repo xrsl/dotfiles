@@ -3,7 +3,6 @@
 "npm:9router" = { version = "latest", os = ["macos"] }
 actionlint = "latest"
 agent-browser = { version = "latest", os = ["macos"] }
-argocd = "latest"
 "github:atuinsh/atuin" = "latest"  # aqua registry wrongly lists no darwin/amd64 build
 aws = "latest"
 bat = { version = "latest", postinstall = "bat cache --build" }  # a new bat rejects the old version's theme/syntax cache
